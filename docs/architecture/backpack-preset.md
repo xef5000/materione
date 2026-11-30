@@ -489,7 +489,7 @@ recorded there; part (i) is settled for items only; (iii) pinning and versioning
 
 | # | Question | Options | Answer |
 |---|---|---|---|
-| **Q1** | The preset spelling on items (master §14.7 (i)) | S1 keep `mechanics: [backpack: {rows, title}]`; S2 a generic `preset:` key | **S1 for items** (no file migrates). A generic key for hosts with no `mechanics:` list is decided when the first such preset is designed. |
+| **Q1** | The preset spelling on items (master §14.7 (i)) | S1 keep `mechanics: [backpack: {rows, title}]`; S2 a generic `preset:` key | **S1 for items** (no file migrates). For the first hosts without mechanics, see [dialogs.md](dialogs.md) §12.1: `preset: {id, params}`. Same resolver, not a second representation for items. |
 | **Q2** | Where preset definitions live (master §14.7 (ii)) | L1 a `preset` content type (data in packs); L2 a Java registry like the `Recipe` SPI | **L1, and user-extensible:** the built-in pack ships `backpack`; content makers author their own presets in their own packs (§4.4, §7.1, rows T, D, E). |
 | **Q3** | Downgrade across Phase B's format change (§5.2) | Dual-write `backpack-data` for a deprecation window; or adopt and document that an older build sees adopted backpacks as empty | **Adopt and document**; no dual-write. |
 | **Q4** | Nesting: may a backpack go inside a backpack by default? | Allow (today's behavior, bounded by the cap); deny by default with a preset parameter to allow (needs need 8) | **Deny by default**, `allow_nested: true` to opt in; existing nested stacks can always be taken out. |

@@ -405,7 +405,7 @@ Worker is unchanged — no new endpoint, no cost-model change.
   **GUI logic** (epic #189, [`architecture/logic.md`](architecture/logic.md)): click rules, sessions, open commands, dynamic
   slots, input slots, lists and prompts, and the recipes and studio linkage, shipped as built (logic.md §14–§33). The showcase pack
   (`fixtures/packs/showcase`, #227) demonstrates the parity rows (logic.md §1.1); its QA entries await a blessing run on main.
-- Server-side dialogs (1.21+ wrapper, dialog.submit → ECA).
+- Server-side dialogs (native Java 1.21.6+ screen on capable Paper; `dialog.submit` → host ECA; [design and acceptance](architecture/dialogs.md)).
 - Native HUD system (image/text/bar layers, bindings, per-world conditions).
 - In-game content browser GUI (categories, search, get-item).
 - **The benchmark-ranked primitives** (moved from M6.5 by the owner, 2026-11-19): #329 entity and world verbs, #330 commands as

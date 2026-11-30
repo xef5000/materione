@@ -206,7 +206,7 @@ spans are `<effect:pack:id>…</effect>` in any resolved text (runtime-systems �
 |---|---|---|---|---|
 | Built-in item browser GUI (categorized) | ✅ (`/ia`) | ✅ (`/oraxen inv`) | ✅ (`/nexo inv`) | ✅ M6 (#8): `/materione browse`, a GUI of the plugin's built-in pack: packs, then the folders inside them (the categories an author makes), search by chat prompt, take one or a stack, operator-only by default (runtime-systems §8.3). Not configurable: it ships read-only; a server builds its own from the same parts |
 | Free-form interactive GUI builder | 🟡 ⚠️ (font-image backgrounds; clicks via other plugins) | ❌ | 🟡 (glyph backgrounds; MultiPack menu) | 🚧 M6: the GUI studio and GUI logic shipped (click rules, open commands, dynamic slots, lists and search, prompts, input slots; epic #189, showcase #227, logic.md §1.1). Blessing of the showcase QA entries pending; the Bedrock forms and dialogs stay later |
-| **Server-side dialogs** (1.21+ forms) | ❌ | ❌ | ✅ | 📋 M6 |
+| **Server-side dialogs** (Java 1.21.6+ forms) | ❌ | ❌ | ✅ | 📋 M6: [design](architecture/dialogs.md), not shipped; Paper host capability required |
 
 ### K. Recipes
 
@@ -608,7 +608,7 @@ A new competitor should be *more* modern than Nexo, not less. Anchor on:
 - **1.20.5+ data components** — the canonical way to express food, tools, durability, equippable, glint, etc. Expose the *entire* surface, version-tabbed.
 - **1.19.4+ display entities** (`item_display`, `text_display`, `interaction`, `block_display`) — the only sane furniture foundation. Use `interaction` for hitboxes, `item_display` for the model, `text_display` for labels. Don't build new furniture on item-frames/armor-stands.
 - **1.21.2+ `equippable.asset_id`** — armor/elytra/mob-armor/saddle/harness all flow through this one component. Track each new equipment slot.
-- **1.21+ server-side dialogs + custom paintings + jukebox songs** — restart-required registry features (datapack or Paper registry events) worth wrapping in YAML.
+- **Server-side dialogs** can be shown inline on capable Paper without registry bootstrap. Pause/Quick Actions registry integration is undecided (#6 Q5). Custom paintings and jukebox songs have their own registry/restart path.
 - **Paper-native scheduling + Folia region/entity schedulers** — design async-first; target **Folia** from day one (Oraxen + Nexo do; verify ItemsAdder).
 - **Proxy pack dedup** — design for Velocity/Bungee from the start.
 

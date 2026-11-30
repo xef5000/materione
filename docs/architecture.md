@@ -1099,7 +1099,7 @@ primary method (display entities only; legacy paths only if a converter needs th
    | | Decided |
    |---|---|
    | **(ii) Where definitions live** | **A `preset` content type, user-extensible.** Presets are data in packs: the built-in pack ships `materione:backpack`, and content makers author their own presets in their own packs. Not Java registry entries. Presets are therefore files (D1), self-describe and round-trip losslessly (D5, §5.6), are resolved by the one pipeline (D6), take namespaced ids under the ordinary reference rules (§5.1; `materione` stays reserved, §7.3), and a content maker's preset obeys R4 exactly as a built-in one. Design: [`architecture/backpack-preset.md`](architecture/backpack-preset.md) §4.4. |
-   | **(i) The spelling, for items** | **Keep the mechanic-entry shape**: `mechanics: [backpack: {rows, title}]` is the declaration, unchanged, so no existing file migrates. Settled as the backpack design's recommendation; the spelling for hosts with no `mechanics:` list (a generic key) is decided when the first such preset is designed. |
+   | **(i) The spelling, for items** | **Keep the mechanic-entry shape**: `mechanics: [backpack: {rows, title}]` is the declaration, unchanged, so no existing file migrates. For hosts without that list, the [first dialog preset design](architecture/dialogs.md) §12.1 specifies `preset: {id, params}`. Both resolve references, not copied logic. |
 
    **Still open:** **(iii)** pinning and versioning, so that a plugin update that improves a built-in preset cannot silently change
    existing content; **(iv)** a read-only expanded view of what a declaration resolves to, for debugging and for the agent. Tracked in

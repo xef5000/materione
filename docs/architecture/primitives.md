@@ -367,16 +367,14 @@ The `durability` mechanic's counters stay where they are; folding it onto the it
 
 ### 5.3 Views over state
 
-*A rendering of state for any number of viewers.* Today: `gui` plus one `GuiSession` per (player, GUI). Direction: a view names
-the state it renders; its viewers are a set; "re-render the viewers of key K" is a verb; per-viewer state (page, search text) is
-the only thing that stays viewer-local. The container GUI, the dialog (#6) and the HUD (#7) become three view kinds over one
-state model rather than three systems with three kinds of binding. This also answers where "HUD values" (master §8.3's
-persistence table) live: in keyed state.
+*A rendering of state for any number of viewers.* The GUI now uses `ViewerRecord`, its own payload, and the shared
+registry, gate, dirty scheduler and reads index. V0–V5 include generic view verbs, declared session state, subject stack,
+`target:` and `key:` ([views.md](views.md) §§16–19). A view's binding is not storage: two viewers share keyed state, not a session.
 
-**Designed in [`views.md`](views.md) (#335):** the view-kind contract, the split of `GuiSession` into binding, viewer-local
-state and state, the reads index and `view.refresh`, and the dialog and HUD as kinds; written before #6 and #7 are built.
-**Row V0 is built (#455):** `ViewerRecord` with a kind payload replaces `GuiSession`, `ViewRegistry` replaces `GuiSessions`, and
-`view.open`, `view.close` and `view.back` replace the `gui.*` verbs of the same names (views.md section 16).
+**Proposed, not built:** [dialogs.md](dialogs.md) §8 audits the native modal, described widget families, local submit trigger
+and input method against U1–U5. A displayed offer is viewer-local routing evidence, never authority over world state.
+The first second-kind build supplies foreground transitions and compile-time read contributions for *all* kinds (views.md §20).
+Rules-on-join, report forms, confirmations and wizards are pack compositions; the preset declaration is not a new mechanic.
 
 ### 5.4 Commands as content
 
