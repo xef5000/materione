@@ -4173,7 +4173,7 @@ condition, expiry seen by every reader, a run that cannot render its key, the re
 the API, the observer), `KeyedVarsPipelineTest` (the fixture pack from files, `MTR-0060` for a read, a condition and a write on a trigger
 without `args`, quarantine of malformed declarations), `PaperKeyedVarsIT` on Paper 1.21.4 (two players on one trade, another trade, the
 `var` condition, `/materione var` by key, a durable value across a restart and a memory one gone), and the QA catalog's `keyedvars` suite
-(**not run and not blessed**: it needs the local 26.x probe, and blessing runs happen on main). Benchmark T02 now fails on VIEW only.
+(passed on a branch run with the 26.x probe; not blessed, because blessing runs happen on main). Benchmark T02 now fails on VIEW only.
 
 ### Migration statement
 
