@@ -1,0 +1,42 @@
+# /kvoffer <trade> <amount> adds to a trade's offer; /kvshow <trade> reads it back; /kvready <trade> marks the trade
+# ready; /kvledger <trade> <amount> adds to the durable total. Each writes and reads under the key ${args.trade}, so two
+# players naming one trade see one value.
+kvoffer:
+  description: "Harness and QA: add to a keyed offer"
+  names: [kvoffer]
+  args:
+    - {name: trade, type: string}
+    - {name: amount, type: number}
+  do:
+    - set_var: {var: keyed.offer, op: add, value: "${args.amount}"}
+    - run_command: "say MATERIONE-KEYEDVARS-OFFER ${player.name} trade ${args.trade} offer ${vars.keyed.keyedvars.offer}"
+    - message: "<green>CHECK trade ${args.trade} offer ${vars.keyed.keyedvars.offer}"
+kvshow:
+  description: "Harness and QA: read a keyed offer"
+  names: [kvshow]
+  args:
+    - {name: trade, type: string}
+  do:
+    - if: {var: {var: keyed.ready, value: true}}
+      then:
+        - run_command: "say MATERIONE-KEYEDVARS-SHOW ${player.name} trade ${args.trade} offer ${vars.keyed.keyedvars.offer} ready"
+      else:
+        - run_command: "say MATERIONE-KEYEDVARS-SHOW ${player.name} trade ${args.trade} offer ${vars.keyed.keyedvars.offer} waiting"
+    - message: "<green>CHECK trade ${args.trade} offer ${vars.keyed.keyedvars.offer} ready ${vars.keyed.keyedvars.ready}"
+kvready:
+  description: "Harness and QA: mark a keyed trade ready"
+  names: [kvready]
+  args:
+    - {name: trade, type: string}
+  do:
+    - set_var: {var: "keyedvars:ready", value: true}
+    - run_command: "say MATERIONE-KEYEDVARS-READY ${player.name} trade ${args.trade}"
+kvledger:
+  description: "Harness and QA: add to a durable keyed total"
+  names: [kvledger]
+  args:
+    - {name: trade, type: string}
+    - {name: amount, type: number}
+  do:
+    - set_var: {var: keyed.ledger, op: add, value: "${args.amount}"}
+    - run_command: "say MATERIONE-KEYEDVARS-LEDGER trade ${args.trade} ledger ${vars.keyed.keyedvars.ledger}"

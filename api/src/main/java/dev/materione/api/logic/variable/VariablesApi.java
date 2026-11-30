@@ -56,4 +56,25 @@ public interface VariablesApi {
      *         or the store could not be written)
      */
     ApiResult<Object> set(ActorContext actor, NamespacedId id, UUID player, Object value);
+
+    /**
+     * The effective value of the keyed variable {@code id} under {@code key} (logic.md §38): the stored value, or the
+     * declared default when nothing is stored or it has expired. {@link #get} cannot reach a keyed variable, because a
+     * player does not name a key.
+     *
+     * @return a failure with MTR-0063 when {@code id} is not a declared keyed variable
+     */
+    default ApiResult<Object> getKeyed(NamespacedId id, String key) {
+        return ApiResult.fail(DiagnosticCodes.VARIABLE_STORE_FAILED, "keyed variables are unavailable: " + id);
+    }
+
+    /**
+     * Stores {@code value} for the keyed variable {@code id} under {@code key}; {@code null} clears it. The write
+     * restarts the value's expiry.
+     *
+     * @return the stored value on success; a failure carries MTR-0055, MTR-0063, MTR-0064 or MTR-0065 as {@link #set}
+     */
+    default ApiResult<Object> setKeyed(ActorContext actor, NamespacedId id, String key, Object value) {
+        return ApiResult.fail(DiagnosticCodes.VARIABLE_STORE_FAILED, "keyed variables are unavailable: " + id);
+    }
 }

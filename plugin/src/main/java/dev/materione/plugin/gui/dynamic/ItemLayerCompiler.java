@@ -219,7 +219,8 @@ public final class ItemLayerCompiler {
         }
         var found = new LinkedHashSet<String>();
         for (var expression : Template.compile(text, lookup.functions()).expressions()) {
-            ExprRoots.collect(expression.tree(), found);
+            ExprRoots.collect(expression.tree(), found,
+                    dev.materione.behavior.logic.VariableKeys.rootsOf(lookup::variable));
         }
         for (String root : found) {
             if (!roots.contains(root)) {

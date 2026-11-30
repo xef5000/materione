@@ -25,4 +25,7 @@ public interface VariableWriteObserver {
 
     /** An item variable was written through its subject stack. */
     default void stackWritten(VariableDeclaration declaration, StackRef holder) {}
+
+    /** A keyed variable was written under {@code key} (logic.md §38). */
+    default void keyedWritten(VariableDeclaration declaration, String key) {}
 }

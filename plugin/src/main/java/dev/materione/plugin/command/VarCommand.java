@@ -120,6 +120,16 @@ public final class VarCommand {
                         .append(Component.text("= per open view", NamedTextColor.WHITE)));
                 continue;
             }
+            if (declaration.scope() == VariableScope.KEYED) {
+                var store = plugin.variableService() == null ? null : plugin.variableService().keyedValues();
+                int live = store == null ? 0 : store.live(declaration).size();
+                sender.sendMessage(Component.text(declaration.id() + " ", NamedTextColor.AQUA)
+                        .append(Component.text("[keyed by " + declaration.keyed().key() + ", " + declaration.type().id()
+                                + "] ", NamedTextColor.GRAY))
+                        .append(Component.text("= " + live + (live == 1 ? " key" : " keys")
+                                + " held; get <key> " + declaration.id() + " reads one", NamedTextColor.WHITE)));
+                continue;
+            }
             Object value = api.get(declaration.id(), holderFor(declaration, target)).orElse(null);
             sender.sendMessage(Component.text(declaration.id() + " ", NamedTextColor.AQUA)
                     .append(Component.text("[" + declaration.scope().id() + ", " + declaration.type().id() + "] ",
@@ -132,7 +142,9 @@ public final class VarCommand {
         if (sessionRefused(sender, declared)) {
             return;
         }
-        Object value = api.get(declared.id(), holderFor(declared, target)).orElse(null);
+        Object value = declared.scope() == VariableScope.KEYED
+                ? api.getKeyed(declared.id(), target.name()).value()
+                : api.get(declared.id(), holderFor(declared, target)).orElse(null);
         sender.sendMessage(Component.text(declared.id() + " = " + shown(value), NamedTextColor.GREEN)
                 .append(Component.text(holderNote(declared, target), NamedTextColor.GRAY)));
     }
@@ -146,7 +158,9 @@ public final class VarCommand {
             sender.sendMessage(Component.text("'" + raw + "' is not a " + declared.type().id(), NamedTextColor.RED));
             return;
         }
-        ApiResult<Object> result = api.set(actor(sender), declared.id(), holderFor(declared, target), value.get());
+        ApiResult<Object> result = declared.scope() == VariableScope.KEYED
+                ? api.setKeyed(actor(sender), declared.id(), target.name(), value.get())
+                : api.set(actor(sender), declared.id(), holderFor(declared, target), value.get());
         if (!result.ok()) {
             sender.sendMessage(Component.text(result.diagnostics().isEmpty()
                     ? "the value could not be stored"
@@ -179,6 +193,9 @@ public final class VarCommand {
         if (target == null || target.name() == null) {
             return "";
         }
+        if (declared.scope() == VariableScope.KEYED) {
+            return " (key: " + target.name() + ")";
+        }
         return declared.scope() == VariableScope.ITEM
                 ? " (the item " + target.name() + " holds in the main hand)"
                 : " (player: " + target.name() + ")";
@@ -192,6 +209,15 @@ public final class VarCommand {
         // a session variable has no holder to name: get/set refuse it with the session message whatever is given
         if (declared != null && (declared.scope() == VariableScope.SERVER || declared.scope() == VariableScope.SESSION)) {
             return new Target(null, null);
+        }
+        // a keyed variable's holder is a key: the argument is the key's text, not a player
+        if (declared != null && declared.scope() == VariableScope.KEYED) {
+            if (name.equals("-")) {
+                sender.sendMessage(Component.text("'" + declared.id() + "' is a keyed variable: name the key",
+                        NamedTextColor.RED));
+                return null;
+            }
+            return new Target(null, name);
         }
         if (name.equals("-")) {
             if (declared == null) {
@@ -247,10 +273,13 @@ public final class VarCommand {
 
     private void usage(CommandSender sender) {
         sender.sendMessage(Component.text(
-                "usage: /materione var get|set <player|-> <pack:key> [value]  |  /materione var list [player]",
+                "usage: /materione var get|set <player|key|-> <pack:key> [value]  |  /materione var list [player]",
                 NamedTextColor.YELLOW));
     }
 
-    /** The named holder of one command: its id and name, both null for a server variable or no player. */
+    /**
+     * The named holder of one command: its id and name, both null for a server variable or no player; for a keyed
+     * variable the name is the key and the id is null.
+     */
     record Target(UUID uuid, String name) {}
 }

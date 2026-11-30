@@ -1,9 +1,10 @@
 // T02 /trade <player> (agent-benchmark.md section 3): request, accept, shared two-player window, atomic swap, expiry.
 const p = m.pack("bench");
 const req = p.variables.create("trade_request", {
-  scope: "player",
+  scope: "keyed",
+  key: "${args.target}",
   type: "string",
-  ttl: 30,
+  ttl: "30s",
 });
 const tradeGui = p.guis.create("trade", {
   container: "chest_6",

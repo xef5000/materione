@@ -53,7 +53,7 @@
 
 | Not here | Why, and where it goes |
 |---|---|
-| Keyed state itself (key expressions, TTL, expiry, the entity holder) | #333 step 2 designs and builds it (logic.md §20, to be written there). This document states only what views need from it (§6.2). |
+| Keyed state itself (key expressions, TTL, expiry, the entity holder) | #333 step 2 designs it (logic.md §38); #499 built the key, `ttl:` and `durable:`. This document states only what views need from it (§6.2). |
 | Custody of items that two players can both move (a shared offer region) | #334 (custody holders and transfer). A view displays custody; it does not make a second holder's items editable (§6.3). |
 | Cross-server viewers | Master §14.2 (cross-server state adapters) is open; views read state through the store port and inherit whatever that port answers (§6.4). |
 | The map canvas view kind | #453 designs it. §4.5 says what the model leaves room for. |
@@ -381,7 +381,7 @@ A hit narrows to viewers by the written holder:
 | `server` | — | every viewer of every reading definition; for a `predicate` kind whose **visibility** reads it, every candidate record (every online player) |
 | `session` | the window instance | that window's viewer record only |
 | `item` (#333 step 1) | the stack handle's stable subject key | viewers whose binding is the same physical stack written by `view.open` or a run inside that view; reference identity is not required |
-| `keyed` (#333 step 2) | the key value K | viewers whose binding key is K, plus viewers whose **last render resolved K** (a HUD or a layer that computes its key) |
+| `keyed` (#333 step 2) | the key value K | viewers whose binding key is K, plus viewers whose **last render resolved K** (a HUD or a layer that computes its key). **As built by #499, before V5:** every view showing the variable, as for `server`, because no view is bound to a key yet (logic.md §38 decision 25) |
 | `local` | — | never (a run's locals are not state) |
 
 "Last render resolved K" is the one place a render records keys: each render stores the concrete keys its keyed reads resolved,

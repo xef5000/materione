@@ -17,6 +17,8 @@ import java.util.Set;
  *   server.shop.season  declared server variable
  *   item.level       declared item variable, held by the run's stack; pack = the resource's own pack
  *   item.rpg.level   the same, pack named
+ *   keyed.offer      declared keyed variable, under the key its declaration renders in this run
+ *   keyed.trade.offer   the same, pack named
  *   shop:coins       declared variable, scope taken from its declaration
  * </pre>
  *
@@ -27,7 +29,7 @@ import java.util.Set;
 public sealed interface VariableRef permits VariableRef.Local, VariableRef.Persistent {
 
     /** The words an expression or a reference reads as a scope, never as a local name. */
-    Set<String> RESERVED = Set.of("local", "session", "player", "server", "item");
+    Set<String> RESERVED = Set.of("local", "session", "player", "server", "item", "keyed");
 
     /** A run-local variable. */
     record Local(String name) implements VariableRef {}

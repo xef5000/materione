@@ -6,18 +6,11 @@
   "prompt": "Create /trade <player>: request, accept, shared two-player window, atomic swap, expiry.",
   "registry": "plugin-current",
   "result": "fail",
-  "gaps": ["STATE", "VIEW"],
+  "gaps": ["VIEW"],
   "diagnostics": [
     {
       "code": 2353,
-      "line": 6,
-      "gap": "STATE",
-      "messageContains": ["ttl", "VariableFields"],
-      "missingPrimitive": { "member": "ttl", "catalog": "VariableFields" }
-    },
-    {
-      "code": 2353,
-      "line": 11,
+      "line": 12,
       "gap": "VIEW",
       "messageContains": ["viewers", "GuiFields"],
       "missingPrimitive": { "member": "viewers", "catalog": "GuiFields" }

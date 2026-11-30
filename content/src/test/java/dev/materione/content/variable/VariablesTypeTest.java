@@ -43,9 +43,10 @@ class VariablesTypeTest {
             var parameters = type.describe().parameters();
 
             assertThat(parameters).extracting(p -> p.id())
-                    .containsExactly("scope", "type", "default", "description");
+                    .containsExactly("scope", "type", "default", "description", "key", "ttl", "durable");
             assertThat(parameters.get(0).required()).isTrue();
-            assertThat(parameters.get(0).allowedValues()).containsExactly("player", "server", "item", "session");
+            assertThat(parameters.get(0).allowedValues())
+                    .containsExactly("player", "server", "item", "session", "keyed");
             assertThat(parameters.get(1).allowedValues()).containsExactly("number", "string", "boolean");
             assertThat(parameters.get(2).type()).isEqualTo(ParameterType.RAW);
         }
@@ -125,6 +126,51 @@ class VariablesTypeTest {
 
             assertThat(parsed).isPresent();
             assertThat(raw).containsEntry("x-note", "kept");
+        }
+
+        @Test
+        void aKeyedVariableCarriesItsKeyTtlAndDurability() {
+            var parsed = type.parse(id("offer"), definition("scope", "keyed", "key", "${args.trade}", "type", "number",
+                    "ttl", "60s", "durable", true), templates);
+
+            assertThat(parsed).contains(new VariableDeclaration(id("offer"), VariableScope.KEYED, VariableType.NUMBER,
+                    0.0d, "", new VariableDeclaration.Keyed("${args.trade}", 60_000, true)));
+        }
+
+        @Test
+        void aKeyedTtlIsWholeTicksOrADurationAndIsOptional() {
+            assertThat(VariablesType.ttlMillis(null)).isZero();
+            assertThat(VariablesType.ttlMillis(40)).isEqualTo(2_000);
+            assertThat(VariablesType.ttlMillis("1m30s")).isEqualTo(90_000);
+            var plain = type.parse(id("ready"), definition("scope", "keyed", "key", "${args.trade}", "type", "boolean"),
+                    templates);
+            assertThat(plain.orElseThrow()).isInstanceOfSatisfying(VariableDeclaration.class, declaration -> {
+                assertThat(declaration.keyed().expires()).isFalse();
+                assertThat(declaration.keyed().durable()).isFalse();
+            });
+        }
+
+        @Test
+        void aKeyedVariableWithNoKeyOrAnUnreadableTtlOrDurableIsRejected() {
+            assertThat(type.parse(id("x"), definition("scope", "keyed", "type", "number"), templates)).isEmpty();
+            assertThat(type.parse(id("x"), definition("scope", "keyed", "key", " ", "type", "number"), templates))
+                    .isEmpty();
+            assertThat(type.parse(id("x"), definition("scope", "keyed", "key", "k", "type", "number", "ttl", "soon"),
+                    templates)).isEmpty();
+            assertThat(type.parse(id("x"), definition("scope", "keyed", "key", "k", "type", "number", "ttl", 5),
+                    templates)).isEmpty(); // fewer than 20 ticks, as a timer's interval
+            assertThat(type.parse(id("x"), definition("scope", "keyed", "key", "k", "type", "number", "durable", "yes"),
+                    templates)).isEmpty();
+        }
+
+        @Test
+        void keyTtlOrDurableOnAnotherScopeIsRejected() {
+            assertThat(type.parse(id("x"), definition("scope", "player", "type", "number", "key", "k"), templates))
+                    .isEmpty();
+            assertThat(type.parse(id("x"), definition("scope", "server", "type", "number", "ttl", "60s"), templates))
+                    .isEmpty();
+            assertThat(type.parse(id("x"), definition("scope", "item", "type", "number", "durable", false), templates))
+                    .isEmpty();
         }
 
         @Test

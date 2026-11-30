@@ -62,7 +62,7 @@
 | # | Task (the prompt, shortened) | Area | Verdict | Fails on |
 |---|---|---|---|---|
 | T01 | **Bloodfang sword** (#320): custom model, bleed on hit scaled by level, XP from kills to level 5, sneak-right-click GUI with a 500-coin upgrade, `rpg.weapons` only | weapon, progression, GUI | Pass (#327, #329, #331, #333) | |
-| T02 | **`/trade <player>`** (D12): request, accept, shared two-player window, atomic swap, expiry | command, GUI, custody | Fail | STATE, VIEW |
+| T02 | **`/trade <player>`** (D12): request, accept, shared two-player window, atomic swap, expiry | command, GUI, custody | Fail | VIEW |
 | T03 | **Backpack**: a 3-row backpack item that keeps its contents | item | Pass (preset route) | by-hand route: CUSTODY |
 | T04 | **Kits**: `/kits` menu with Starter (once) and Daily (every 24 h) | GUI, items | Pass (#328) | |
 | T05 | **Healing wand**: right-click heals 4 hearts, 30 s cooldown, tells the time left | ability | Pass (#328) | |
@@ -139,16 +139,17 @@ needs no new damage verb. `scope: "item"` makes level and XP stack-local; `entit
 `view.open` carries it into the GUI so `vars.item.bench.*` is the same value in render and click rules. The mock corpus accepts the
 task first turn with both the in-memory and JVM oracles, and the fixture's live Paper path opens the GUI and writes the held stack.
 
-### T02 `/trade <player>` — Fail (STATE, VIEW; CUSTODY transfer now passes)
+### T02 `/trade <player>` — Fail (VIEW; CUSTODY transfer and keyed state now pass)
 
 The program is codemode.md §9.2: five errors when it was written (three since #330), one per need of primitives.md §3 (`p.commands`, keyed state with a TTL, a view
 for two viewers, `message` to the other player, `transfer` between holders). Since #331 `message` to the other player is
 `target: { arg: "target" }` and passes, and since #330 the command itself (`p.commands.create("trade", { names, args, do })`, with the typed
 `player` argument) passes; nothing else of the two-player core does.
 Since #334 the source/destination shape of `custody.transfer` type-checks and the
-joint decision is implemented; this task still fails on keyed state/TTL and the
-multi-viewer shared window. What an agent can offer instead: nothing honest. A
-single-player "offer window" is not a trade.
+joint decision is implemented. Since #499 (#333 step 2) the request is a `scope: keyed` variable with `key: "${args.target}"` and
+`ttl: "30s"`, so the pending request is one value per trade that forgets itself (logic.md §38). The task still fails on the
+multi-viewer shared window: a view bound to a key, and `target:` on `view.open` (views.md rows V4 and V5). What an agent can offer
+instead: nothing honest. A single-player "offer window" is not a trade.
 
 ### T03 Backpack — Pass by the preset route; the by-hand route fails (CUSTODY)
 
@@ -584,7 +585,7 @@ Each is a capability, named for what it does (U1). The third column is where the
 | **TARGET** | Target addressing: an action on another player or an entity | §5.6 | T01 T02 T21 (3) | **Closed by #331** (`target:` on `message`, `actionbar`, `title`, `sound`, `potion`, `give_item`, `give_money`, `take_money`, `teleport`; logic.md §39); T21 passes it (and kept QTY until #464) |
 | **QTY** | A quantity parameter that takes an expression: the amount of `give_money`, `take_money` and `has_money` reads a literal | new (found by #330) | T21 (1) | **Closed by #464** (`amount` of `give_money`, `take_money` and `has_money` takes an expression, as `give_exp` does; logic.md §42); T21 passes |
 | **VIEW** | Views over state: more than one viewer; the dialog and HUD view kinds | §5.3 | T02 T20 T28 (3) | none alone |
-| **STATE** | Keyed state: a holder other than player or server (a stack, an entity, a key), a TTL, an expiry trigger | §5.2 | T02, F1 (2) | **Stack half closed by #333 step 1** (logic.md §38): T01 passes. T02 and F1 still need keyed/entity holders and TTL; the latter remains step 2 |
+| **STATE** | Keyed state: a holder other than player or server (a stack, an entity, a key), a TTL, an expiry trigger | §5.2 | F1 (1) | **Stack half closed by #333 step 1** (logic.md §38): T01 passes. **The open key and TTL closed by #499** (#333 step 2): T02 keeps only VIEW. F1 still needs the entity holder, and the `expire` trigger waits for subject-less runs |
 | **TIMER** | A trigger that fires on a schedule | §5.5 | F5 (0 main tasks) | **Closed by #332** (`every` and `schedule`, logic.md §44); with RULE, T26 passes and T20 keeps only VIEW. F5 keeps its item-held context gap |
 | **CUSTODY** | Custody holders beyond the player's own account, and the atomic transfer | §5.1 | T02 T18, T03 by hand (2) | **Closed by #334**; T18 passes |
 | **QUERY** | A read across the holders of one variable (ranking) | new | T17 (1) | none alone |
@@ -607,7 +608,7 @@ the cost class as the tie-breaker. An issue may bundle gaps that have no use apa
 | 4 | **Commands as content** (#330), **shipped** | CMD | 24 | none: T27 passes at ship; T21 then kept QTY, closed at rank 12 by #464 | Small to medium: lift the `open:` block (as built: logic.md §40) |
 | 5 | **Target addressing** (#331), **shipped** | TARGET | 24 | none: T21 then needed QTY as well, closed at rank 12 by #464 | Medium: a cross-cutting parameter on the actions that admit it (as built: logic.md §39) |
 | 6 | **Timers** (rides #327's rule unit) (#332), **shipped** | TIMER | 24 | T26 | Small once RULE exists; one bounded platform wheel, logic.md §44 |
-| 7 | **Keyed state: stack holder now; open key/TTL later** (#333), **step 1 shipped** | STATE | 24 | T01 (stack half; needs ranks 1 and 5) | Medium for step 1; the entity/open-key/TTL half remains later |
+| 7 | **Keyed state: stack holder, then the open key and TTL** (#333 step 1, #499 step 2), **both shipped** | STATE | 24 | T01 (stack half; needs ranks 1 and 5) | Medium for each step; the entity holder (F1) and the `expire` trigger remain |
 | 8 | **Custody holders and transfer** (#334), **shipped** | CUSTODY | 24 | T18 | Large: holder PDC accounts + one joint INTENT |
 | 9 | **Views over state; dialog and HUD as view kinds** (#335) | VIEW | 27 | T02 (needs 4, 5, 7, 8), T20 (needs 1, 3, 6), T28 (needs 1) | Large: #6 and #7 reshaped |
 | 10 | **A ranking read across holders** (#336) | QUERY | 28 | T17 | Medium; touches offline player data |

@@ -59,4 +59,27 @@ public interface VariableBinding {
     default VariableOps.Outcome mutate(VariableDeclaration declaration, VariableOp operation, Object operand) {
         return new VariableOps.Outcome(false, null, "atomic variable mutation is unsupported");
     }
+
+    /**
+     * The stored value of a {@link VariableScope#KEYED} variable under {@code key}, the text its declaration's key
+     * template rendered to in this run (logic.md §38); empty when unset, expired or when there is no keyed store.
+     */
+    default Optional<Object> stored(VariableDeclaration declaration, String key) {
+        return Optional.empty();
+    }
+
+    /**
+     * Stores {@code value} (null clears it) for a {@link VariableScope#KEYED} variable under {@code key}.
+     *
+     * @return false when there is no keyed store or the write failed
+     */
+    default boolean store(VariableDeclaration declaration, String key, Object value) {
+        return false;
+    }
+
+    /** Atomically applies a pure operation to a {@link VariableScope#KEYED} variable under {@code key}. */
+    default VariableOps.Outcome mutate(
+            VariableDeclaration declaration, String key, VariableOp operation, Object operand) {
+        return new VariableOps.Outcome(false, null, "keyed variables are unavailable");
+    }
 }

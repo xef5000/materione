@@ -243,6 +243,7 @@ holds the scheduled triggers `every` and `schedule` for rule documents (logic.md
 | `server` | `storage/variables.json` | P as a key choice (a constant key) |
 | `session` | the `session` store behind the port, keyed by the view instance (views.md §3.4; was `GuiSession.vars`, beside the port) | **F** until #333 step 2 restates it as a named key (views.md §8.2) |
 | `item` (added by #333 step 1, logic.md §38) | the stack's own PDC (`materione:var.<pack>.<key>`) behind `StackVariableStore` | P (the key is the stack a run is about) |
+| `keyed` (added by #499, #333 step 2, logic.md §38) | memory, or `storage/keyed-variables.json` when `durable: true`, behind `KeyedVariableStore` | P (the key is a template the run renders) |
 
 **Finding.** `player` and `server` are *special cases of a keyed store* (the key is the player's id, or nothing), and `session`
 is the key "this GUI window". The four reserved words (`MTR-0063`, logic.md §20 decision 3) are a closed set because the key is
@@ -357,8 +358,9 @@ per-declaration choice, not a hidden property.
 
 **Designed and step 1 built ([`logic.md`](logic.md) §38, #333).** Step 1 adds the stack holder as `scope: item` (a fifth reserved
 scope word): `vars.item.<pack>.<key>`, written by `set_var`, held in the stack's own data, with a stack-specialized
-`StackVariableStore` behind the shipped store port and the checks of a run that cannot name a stack. Step 2 (`scope: keyed` with an expression key, `ttl:`, an `expire`
-trigger, the entity holder, one generalized port, `player`/`server`/`session` restated as named keys) is designed there and not built.
+`StackVariableStore` behind the shipped store port and the checks of a run that cannot name a stack. Step 2's open key is built (#499): `scope: keyed`
+with a `key:` template rendered in the run, `ttl:` with lazy expiry and `durable:`, behind a key-specialized `KeyedVariableStore`. Its `expire`
+trigger, the entity holder, one generalized port and `player`/`server`/`session` restated as named keys are designed there and not built.
 An item-triggered `view.open` carries that stack into open requirements, render and click contexts; exact-handle writes
 notify the bound view. This is the subject-stack half of the backpack composition, not stack custody.
 The `durability` mechanic's counters stay where they are; folding it onto the item scope is a follow-up.

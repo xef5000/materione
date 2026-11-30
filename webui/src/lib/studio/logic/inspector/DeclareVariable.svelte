@@ -9,7 +9,7 @@
   import Icon from '../../../components/Icon.svelte';
   import { session } from '../../../state.svelte';
   import {
-    defaultOf, keyProblem, VARIABLE_SCOPES, VARIABLE_TYPES, type DeclaredVariable, type VariableScope, type VariableType,
+    defaultOf, keyedProblem, keyProblem, VARIABLE_SCOPES, VARIABLE_TYPES, type DeclaredVariable, type VariableScope, type VariableType,
   } from '../../../logic/variables';
   import { useInspector } from './context';
 
@@ -32,6 +32,7 @@
     server: 'for the server',
     item: 'on the item stack',
     session: 'in one open window',
+    keyed: 'under a key',
   };
 
   // the hint seeds the field once; the author edits it from there
@@ -42,11 +43,16 @@
   let type = $state<VariableType>('number');
   let initial = $state('');
   let description = $state('');
+  let keyTemplate = $state('');
+  let ttl = $state('');
+  let durable = $state(false);
   let busy = $state(false);
   let failure = $state('');
 
   const problem = $derived(key === '' ? null : keyProblem(key, inspector.declared, pack));
-  const valid = $derived(key !== '' && problem === null && (type !== 'number' || initial === '' || Number.isFinite(Number(initial))));
+  const keyed = $derived(keyedProblem({ scope, keyTemplate }));
+  const valid = $derived(key !== '' && problem === null && keyed === null
+    && (type !== 'number' || initial === '' || Number.isFinite(Number(initial))));
 
   function initialValue(): unknown {
     if (type === 'number') return initial === '' ? 0 : Number(initial);
@@ -59,7 +65,10 @@
     busy = true;
     failure = '';
     try {
-      const made = await inspector.declare(session.channel, { key, scope, type, default: initialValue(), description: description.trim() || undefined });
+      const made = await inspector.declare(session.channel, {
+        key, scope, type, default: initialValue(), description: description.trim() || undefined,
+        ...(scope === 'keyed' ? { keyTemplate: keyTemplate.trim(), ttl: ttl.trim() || undefined, durable } : {}),
+      });
       ondone(made);
     } catch (error) {
       failure = error instanceof Error ? error.message : String(error);
@@ -82,6 +91,21 @@
       {#each VARIABLE_SCOPES as option (option)}<option value={option}>{SCOPE_LABELS[option]}</option>{/each}
     </select>
   </div>
+  {#if scope === 'keyed'}
+    <div class="row">
+      <label for="{uid}-keyed">Key</label>
+      <input id="{uid}-keyed" type="text" bind:value={keyTemplate} spellcheck="false" autocomplete="off"
+        placeholder={'${args.trade}'} aria-invalid={keyed && keyTemplate !== '' ? true : undefined} />
+    </div>
+    <div class="row">
+      <label for="{uid}-ttl">Expires</label>
+      <input id="{uid}-ttl" type="text" bind:value={ttl} spellcheck="false" autocomplete="off" placeholder="never (or 60s, 5m)" />
+    </div>
+    <div class="row">
+      <label for="{uid}-durable">Restart</label>
+      <label class="check"><input id="{uid}-durable" type="checkbox" bind:checked={durable} /> keep values</label>
+    </div>
+  {/if}
   <div class="row">
     <label for="{uid}-type">Type</label>
     <select id="{uid}-type" bind:value={type} onchange={() => (initial = type === 'boolean' ? 'false' : '')}>
@@ -132,6 +156,15 @@
   label {
     color: var(--muted);
     font-size: var(--text-xs);
+  }
+  .check {
+    display: flex;
+    align-items: center;
+    gap: var(--space-1);
+  }
+  .check input {
+    width: auto;
+    height: auto;
   }
   input,
   select {
