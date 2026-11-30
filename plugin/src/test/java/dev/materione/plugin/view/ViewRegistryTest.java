@@ -274,9 +274,17 @@ class ViewRegistryTest {
     }
 
     @Test
-    void theKeyIndexIsReservedForRowV5() {
+    void theKeyIndexHoldsTheRecordsOpenedWithAKeyWhileTheyAreCurrent() {
         sessions.begin(session(alex, SHOP));
+        assertThat(sessions.showingKey("trade-1")).as("a record opened with no key is under none").isEmpty();
 
-        assertThat(sessions.showingKey("trade-1")).as("no key binding exists yet").isEmpty();
+        var bound = new ViewerRecord(alex, "Alex", GuiViewerState.KIND, SHOP, Map.of(), null, "trade-1",
+                new ViewerPayload() { });
+        sessions.begin(bound);
+        assertThat(sessions.showingKey("trade-1")).containsExactly(bound);
+        assertThat(sessions.showingKey("trade-2")).isEmpty();
+
+        sessions.end(bound, CloseReason.PLAYER);
+        assertThat(sessions.showingKey("trade-1")).isEmpty();
     }
 }

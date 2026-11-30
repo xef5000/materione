@@ -64,6 +64,13 @@ public final class OpenSpecGate implements OpenGate {
                 Viewer viewer, NamespacedId id, Map<String, ?> typedArgs, VariableService variables, StackRef stack) {
             return open(viewer, id, typedArgs, variables);
         }
+
+        /** The context of an open with a key (views.md §6.2): the requirement reads every keyed value under it. */
+        default LogicContext open(
+                Viewer viewer, NamespacedId id, Map<String, ?> typedArgs, VariableService variables, StackRef stack,
+                String key) {
+            return open(viewer, id, typedArgs, variables, stack);
+        }
     }
 
     private final Permissions permissions;
@@ -89,6 +96,11 @@ public final class OpenSpecGate implements OpenGate {
 
     @Override
     public Admission admit(Viewer viewer, Subject subject, Map<String, String> args, StackRef stack) {
+        return admit(viewer, subject, args, stack, null);
+    }
+
+    @Override
+    public Admission admit(Viewer viewer, Subject subject, Map<String, String> args, StackRef stack, String key) {
         OpenPlan plan = subject.plan();
         if (plan == null) {
             return Admission.allow(args);
@@ -102,7 +114,7 @@ public final class OpenSpecGate implements OpenGate {
         }
         if (plan.hasRequirement() && !permissions.has(viewer, subject.bypassNode())) {
             LogicContext context = contexts.open(
-                    viewer, subject.id(), ArgParser.typed(plan, parsed.values()), variables, stack);
+                    viewer, subject.id(), ArgParser.typed(plan, parsed.values()), variables, stack, key);
             if (!plan.requirementMet(context)) {
                 if (plan.deny() != null) {
                     denies.run(plan.deny(), context, RunOwner.of(viewer.id().toString(), viewer.player()));

@@ -708,6 +708,23 @@ public final class DiagnosticCodes {
             new DiagnosticCode("MTR-0129", Severity.WARN, "Scheduled each-player fan-out exceeded its bounded queue; firing waves were refused");
 
     /**
+     * A view opened without a key resolved more than 16 keys of keyed variables in one render (views.md sections 5.3 and
+     * 10, the placeholder {@code MTR-V02}): that viewer re-renders on every write to the keyed variables it reads, not
+     * only on a write to a key it shows. Informational; reported by the render, rate-limited per definition.
+     */
+    public static final DiagnosticCode VIEW_KEYS_OVERFLOW =
+            new DiagnosticCode("MTR-0130", Severity.INFO, "A view's render resolved more keys of keyed variables than are matched one by one");
+
+    /**
+     * A {@code view.open} bound a key to a view that reads no keyed variable (views.md sections 6.2 and 10, the
+     * placeholder {@code MTR-V04}): the key names no value there. The view opens bound all the same, so
+     * {@code view.key} and {@code view.refresh} by key still see it. Reported when the step runs, once per view per
+     * reload.
+     */
+    public static final DiagnosticCode VIEW_KEY_UNREAD =
+            new DiagnosticCode("MTR-0131", Severity.WARN, "A view.open bound a key to a view that reads no keyed variable");
+
+    /**
      * A {@code template:} chain loops back on itself: a template or an item (an item may be the template of
      * another item, plugin.md section 3.1) is reached twice while resolving. Every resource whose chain meets
      * the loop is quarantined; nothing else is affected.
@@ -856,7 +873,9 @@ public final class DiagnosticCodes {
             VIEW_NOT_OPENABLE,
             VIEW_READ_UNPLACED,
             TIMER_BUDGET_EXCEEDED,
-            TIMER_FANOUT_OVERLOADED);
+            TIMER_FANOUT_OVERLOADED,
+            VIEW_KEYS_OVERFLOW,
+            VIEW_KEY_UNREAD);
 
     private DiagnosticCodes() {}
 

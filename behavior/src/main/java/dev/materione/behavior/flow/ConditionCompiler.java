@@ -175,6 +175,7 @@ final class ConditionCompiler {
                         + " as expressions; its description must declare each with acceptingExpression()";
         recorder.check(unit, path);
         unit.checkRequiredRoots(reader.requiredRoots(), path);
+        unit.checkRequiredKeyRoots(reader.requiredKeyRoots(), path);
         return new PredicateCond<>(key, type, params);
     }
 }

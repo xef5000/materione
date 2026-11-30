@@ -50,6 +50,36 @@ class VariableKeysTest {
     }
 
     @Test
+    void aViewOpenedWithAKeyNamesEveryKeyedValueByThatKey() {
+        var binding = new KeyedBinding();
+        binding.values.put("t7", 7.0);
+        // a view's context has no args: the key it was opened with names the value
+        var view = new MapLogicContext(Map.of("view", Map.of("key", "t7"))).withVariables(binding)
+                .with(VariableKeys.BINDING, VariableKeys.Binding.of("t7"));
+
+        assertThat(view.value("vars.keyed.trade.offer")).isEqualTo(7.0);
+        assertThat(VariableKeys.render(OFFER_DECL, view)).contains("t7");
+    }
+
+    @Test
+    void aViewOpenedWithNoKeyRendersTheTemplateAndRecordsTheKeyItRendered() {
+        var seen = new java.util.ArrayList<String>();
+        var view = new MapLogicContext(Map.of("args", Map.of("trade", "t1")))
+                .with(VariableKeys.BINDING, new VariableKeys.Binding(null, seen::add));
+
+        assertThat(VariableKeys.render(OFFER_DECL, view)).contains("trade-t1");
+        assertThat(seen).containsExactly("trade-t1");
+        assertThat(VariableKeys.Binding.of("").key()).as("an empty key is none").isNull();
+    }
+
+    @Test
+    void aStepRunsInAViewWhereTheRootsOfferView() {
+        assertThat(VariableKeys.inView(java.util.Set.of("player", "view", "vars"))).isTrue();
+        assertThat(VariableKeys.inView(java.util.Set.of("player", "args"))).isFalse();
+        assertThat(VariableKeys.inView(null)).as("an unknown schema is not a view").isFalse();
+    }
+
+    @Test
     void aReadRendersTheKeyInTheRunAndReadsTheValueUnderIt() {
         var binding = new KeyedBinding();
         binding.values.put("trade-t1", 42.0);

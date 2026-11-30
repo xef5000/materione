@@ -228,16 +228,52 @@ class RefreshViewActionTest {
     void theSelectorsAreChecked() {
         assertThatThrownBy(() -> action.parse(reader(Map.of("view", "menu", "var", "server.demo.season"))))
                 .hasMessageContaining("one selector");
-        assertThatThrownBy(() -> action.parse(reader(Map.of("key", "x"))))
-                .hasMessageContaining("key: is not available yet");
+        assertThatThrownBy(() -> action.parse(reader(Map.of("key", "x", "view", "menu"))))
+                .hasMessageContaining("one selector");
         assertThatThrownBy(() -> action.parse(reader(Map.of("holder", "x"))))
                 .hasMessageContaining("holder: narrows var:");
         assertThatThrownBy(() -> action.parse(reader(Map.of("kind", "gui"))))
                 .hasMessageContaining("kind: narrows view:");
         assertThatThrownBy(() -> action.parse(reader(Map.of("var", "server.demo.season", "holder", "x"))))
-                .hasMessageContaining("holder: names the player of a player variable");
+                .hasMessageContaining("holder: names the player of a player variable or the key of a keyed variable");
         assertThatThrownBy(() -> action.parse(reader(Map.of("var", "scratch"))))
                 .hasMessageContaining("not the run-local");
+    }
+
+    @Test
+    void keySelectsEveryViewerOpenedWithThatKeyOfAnyView() {
+        ViewerRecord shop = f.opener.open(OpenRequest.of(f.viewer, "gui", GuiFixture.id("shop"), Map.of(),
+                OpenRequest.Cause.API, null, "t1")).record();
+        f.windows.log.clear();
+
+        assertThat(run(Map.of("key", "t1"), inMenu())).isEqualTo(ActionOutcome.OK);
+
+        assertThat(f.windows.log).containsExactly("rewrite shop");
+        assertThat(run(Map.of("key", "t2"), inMenu())).as("a key nobody shows selects nobody").isEqualTo(ActionOutcome.OK);
+        assertThat(f.windows.log).hasSize(1);
+        assertThat(shop.key()).contains("t1");
+    }
+
+    @Test
+    void aKeyedVariableSelectsTheViewersOfTheKeyItsHolderNames() {
+        VariableDeclaration offer = f.variables.declareKeyed("demo", "offer", "${args.trade}", 0);
+        reads(offer);
+        ViewerRecord t1 = f.opener.open(OpenRequest.of(f.viewer, "gui", GuiFixture.id("menu"), Map.of(),
+                OpenRequest.Cause.API, null, "t1")).record();
+        f.windows.log.clear();
+
+        assertThat(run(Map.of("var", "keyed.offer", "holder", "t2"), inMenu())).isEqualTo(ActionOutcome.OK);
+        assertThat(f.windows.log).as("t2 is not the key this viewer shows").isEmpty();
+
+        assertThat(run(Map.of("var", "keyed.offer", "holder", "t1"), GuiContexts.build(f.viewer, t1, Map.of())))
+                .isEqualTo(ActionOutcome.OK);
+        assertThat(f.windows.log).containsExactly("rewrite menu");
+
+        // with no holder: the key this run names, here its view's own
+        f.windows.log.clear();
+        assertThat(run(Map.of("var", "keyed.offer"), GuiContexts.build(f.viewer, t1, Map.of())))
+                .isEqualTo(ActionOutcome.OK);
+        assertThat(f.windows.log).containsExactly("rewrite menu");
     }
 
     @Test
@@ -249,7 +285,7 @@ class RefreshViewActionTest {
     @Test
     void blankSelectorsAreNoSelectors() {
         // the editor writes an empty field for one the author has not filled in
-        assertThat(action.parse(reader(Map.of("view", "", "var", " ")))).isEqualTo(
-                new RefreshViewAction.Params(null, null, null, null));
+        assertThat(action.parse(reader(Map.of("view", "", "var", " ", "key", "")))).isEqualTo(
+                new RefreshViewAction.Params(null, null, null, null, null));
     }
 }

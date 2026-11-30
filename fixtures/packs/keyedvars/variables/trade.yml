@@ -21,3 +21,11 @@ ledger:
   default: 0
   durable: true
   description: "QA and harness: a total kept across a restart"
+# Keyed by the player who runs or views: a view opened with no key renders this key for its own viewer (views.md 6.2), so
+# each player's wallet window shows that player's value.
+wallet:
+  scope: keyed
+  key: "${player.name}"
+  type: number
+  default: 0
+  description: "QA and harness: a per-player value, keyed by the player's name"

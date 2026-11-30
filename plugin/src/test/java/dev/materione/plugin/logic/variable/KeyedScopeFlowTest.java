@@ -166,14 +166,14 @@ class KeyedScopeFlowTest {
         ParamReader reader = reader(params("var", "keyed.offer", "value", 4));
         SetVarAction.Params parsed = setVar.parse(reader);
 
-        assertThat(reader.requiredRoots()).containsOnlyKeys("args");
-        assertThat(reader.requiredRoots().get("args"))
+        assertThat(reader.requiredKeyRoots()).containsOnlyKeys("args");
+        assertThat(reader.requiredKeyRoots().get("args"))
                 .contains("trade:offer").contains("${args.trade}");
         assertThat(setVar.threading(parsed)).isEqualTo(Threading.ANY);
 
         ParamReader condition = reader(params("var", "trade:ready", "value", true));
         varCondition.parse(condition);
-        assertThat(condition.requiredRoots()).containsOnlyKeys("args");
+        assertThat(condition.requiredKeyRoots()).containsOnlyKeys("args");
     }
 
     @Test

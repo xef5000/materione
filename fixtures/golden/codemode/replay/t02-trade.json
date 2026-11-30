@@ -1,0 +1,81 @@
+{
+  "golden": "t02-trade",
+  "accepted": true,
+  "applied": false,
+  "stages": [
+    {
+      "id": "syntax",
+      "ran": true
+    },
+    {
+      "id": "schema",
+      "ran": true
+    },
+    {
+      "id": "build",
+      "ran": true
+    },
+    {
+      "id": "behavior",
+      "ran": true
+    },
+    {
+      "id": "gui",
+      "ran": true
+    },
+    {
+      "id": "references",
+      "ran": true
+    },
+    {
+      "id": "platform",
+      "ran": false
+    }
+  ],
+  "diagnostics": [],
+  "documents": [
+    {
+      "path": "variables/trade_request.yml",
+      "kind": "created",
+      "operations": [
+        0
+      ]
+    },
+    {
+      "path": "variables/trade_asker_ready.yml",
+      "kind": "created",
+      "operations": [
+        1
+      ]
+    },
+    {
+      "path": "variables/trade_asked_ready.yml",
+      "kind": "created",
+      "operations": [
+        2
+      ]
+    },
+    {
+      "path": "guis/trade.yml",
+      "kind": "created",
+      "operations": [
+        3,
+        4
+      ]
+    },
+    {
+      "path": "commands/trade.yml",
+      "kind": "created",
+      "operations": [
+        5
+      ]
+    },
+    {
+      "path": "commands/tradeaccept.yml",
+      "kind": "created",
+      "operations": [
+        6
+      ]
+    }
+  ]
+}

@@ -1,0 +1,75 @@
+# Two GUIs over keyed state (views.md section 6.2, rows V4 and V5).
+#
+# `trade` is opened with a key (`view.open: {view: trade, key: "${args.trade}"}`, /kvtrade and /kvwatch): it reads and writes
+# every keyed variable under that key, so two players who open it with one trade id share its offer and its ready flag, and a
+# write to that trade, from either window or from a command, re-renders both. Slot 11 shows the offer as a stack of gold
+# nuggets (one per coin, hidden at 0); slot 13 shows lime dye once the trade is marked ready. Slot 15 adds 5 to the offer,
+# slot 16 marks the trade ready, slot 17 closes this window and the other side's (`view.close` with a target). The open is
+# announced on the server console with the key it is bound to.
+#
+# `wallet` is opened with no key (/kvwallet): its keyed variable `wallet` is keyed by `${player.name}`, which the view
+# renders for its own viewer, so each player sees their own wallet and a write to it re-renders that player's window only.
+trade:
+  title: "Trade"
+  container: chest_3
+  layers:
+    - id: offer
+      type: item
+      slot: 11
+      item: minecraft:gold_nugget
+      amount: "${vars.keyed.keyedvars.offer}"
+      name: "<gold>Offer ${vars.keyed.keyedvars.offer}"
+      visible_if: "vars.keyed.keyedvars.offer > 0"
+    - id: ready_flag
+      type: item
+      slot: 13
+      item: minecraft:lime_dye
+      name: "<green>Ready"
+      visible_if: "vars.keyed.keyedvars.ready == true"
+    - id: add
+      type: item
+      slot: 15
+      item: minecraft:emerald
+      name: "<green>Add 5"
+    - id: mark
+      type: item
+      slot: 16
+      item: minecraft:lever
+      name: "<green>Ready"
+    - id: leave
+      type: item
+      slot: 17
+      item: minecraft:barrier
+      name: "<red>Leave"
+  behavior:
+    - on: gui.open
+      do:
+        - run_command: "say MATERIONE-KEYEDVIEWS-OPEN ${player.name} key ${view.key}"
+    - on: gui.click
+      layer: add
+      do:
+        - set_var: {var: keyed.offer, op: add, value: 5}
+    - on: gui.click
+      layer: mark
+      do:
+        - set_var: {var: keyed.ready, value: true}
+    - on: gui.click
+      layer: leave
+      do:
+        - view.close: {target: {player: "${view.args.with}"}}
+        - view.close
+wallet:
+  title: "Wallet"
+  container: chest_3
+  layers:
+    - id: coins
+      type: item
+      slot: 13
+      item: minecraft:gold_ingot
+      amount: "${vars.keyed.keyedvars.wallet}"
+      name: "<gold>Wallet ${vars.keyed.keyedvars.wallet}"
+      visible_if: "vars.keyed.keyedvars.wallet > 0"
+  behavior:
+    - on: gui.open
+      do:
+        - run_command: "say MATERIONE-KEYEDVIEWS-WALLET ${player.name}"

@@ -44,6 +44,13 @@ public final class GuiOpenGates {
                     StackRef stack) {
                 return GuiContexts.open(viewer, id, typedArgs, variables, stack);
             }
+
+            @Override
+            public LogicContext open(
+                    Viewer viewer, NamespacedId id, Map<String, ?> typedArgs, VariableService variables,
+                    StackRef stack, String key) {
+                return GuiContexts.open(viewer, id, typedArgs, variables, stack, key);
+            }
         });
     }
 }

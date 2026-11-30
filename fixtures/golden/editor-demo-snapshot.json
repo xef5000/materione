@@ -2113,7 +2113,7 @@
           "available": true,
           "category": "gui",
           "deferred": false,
-          "description": "Closes the view this flow belongs to, or the named view if it is the one the player has open",
+          "description": "Closes the view this flow belongs to, or the named view if it is the one the player (or the player given as a target) has open",
           "displayName": "Close view",
           "id": "view.close",
           "parameters": [
@@ -2139,18 +2139,34 @@
               "section": "general",
               "type": "string",
               "uiHint": "text"
+            },
+            {
+              "advanced": true,
+              "default": "self",
+              "description": "Who or what the action acts on: self (the player the rule runs for), event.target (the entity the trigger carries), {arg: name}, {player: name}, or {nearby: {radius, type, limit}}",
+              "id": "target",
+              "label": "Target",
+              "order": 0,
+              "required": false,
+              "section": "general",
+              "type": "raw",
+              "uiHint": "advanced",
+              "valueKind": "target"
             }
           ],
           "registeredBy": "materione",
           "shorthand": "view",
-          "sinceVersion": "1.0.0",
+          "sinceVersion": "1.1.0",
+          "targetable": [
+            "player"
+          ],
           "threading": "player_region"
         },
         {
           "available": true,
           "category": "gui",
           "deferred": false,
-          "description": "Opens a view for the player, replacing the one they have of that kind; the old one goes on the view history",
+          "description": "Opens a view for the player, or for the player given as a target, replacing the one they have of that kind; the old one goes on the view history",
           "displayName": "Open view",
           "id": "view.open",
           "parameters": [
@@ -2187,18 +2203,46 @@
               "section": "general",
               "type": "raw",
               "uiHint": "advanced"
+            },
+            {
+              "advanced": false,
+              "description": "Bind the view to this key: every keyed variable it reads and writes is this key's, so players who open it with the same key share them; templates allowed",
+              "expression": true,
+              "id": "key",
+              "label": "Key",
+              "order": 0,
+              "required": false,
+              "section": "general",
+              "type": "string",
+              "uiHint": "text"
+            },
+            {
+              "advanced": true,
+              "default": "self",
+              "description": "Who or what the action acts on: self (the player the rule runs for), event.target (the entity the trigger carries), {arg: name}, {player: name}, or {nearby: {radius, type, limit}}",
+              "id": "target",
+              "label": "Target",
+              "order": 0,
+              "required": false,
+              "section": "general",
+              "type": "raw",
+              "uiHint": "advanced",
+              "valueKind": "target"
             }
           ],
           "registeredBy": "materione",
           "shorthand": "view",
-          "sinceVersion": "1.0.0",
+          "sinceVersion": "1.1.0",
+          "targetable": [
+            "player"
+          ],
           "threading": "player_region"
         },
         {
           "available": true,
           "category": "gui",
           "deferred": false,
-          "description": "Re-renders the viewers it selects: this flow's own view with no selector, every viewer of a view with view:, or the viewers whose view reads a variable with var:",
+          "description": "Re-renders the viewers it selects: this flow's own view with no selector, every viewer of a view with view:, the viewers whose view reads a variable with var:, or every viewer opened with a key with key:",
           "displayName": "Refresh view",
           "id": "view.refresh",
           "parameters": [
@@ -2227,7 +2271,7 @@
             },
             {
               "advanced": false,
-              "description": "Refresh the viewers whose view reads this declared variable: player.<key>, server.<pack>.<key> or session.<key>",
+              "description": "Refresh the viewers whose view reads this declared variable: player.<key>, server.<pack>.<key>, session.<key> or keyed.<key>",
               "id": "var",
               "label": "Var",
               "order": 0,
@@ -2238,10 +2282,22 @@
             },
             {
               "advanced": false,
-              "description": "With a player variable: whose viewers, a player name or UUID; the flow's own player when omitted",
+              "description": "With a player variable: whose viewers, a player name or UUID; with a keyed variable: which key; the flow's own when omitted",
               "expression": true,
               "id": "holder",
               "label": "Holder",
+              "order": 0,
+              "required": false,
+              "section": "general",
+              "type": "string",
+              "uiHint": "text"
+            },
+            {
+              "advanced": false,
+              "description": "Refresh every viewer opened with this key, of any view",
+              "expression": true,
+              "id": "key",
+              "label": "Key",
               "order": 0,
               "required": false,
               "section": "general",
@@ -2251,7 +2307,7 @@
           ],
           "registeredBy": "materione",
           "shorthand": "view",
-          "sinceVersion": "1.0.0",
+          "sinceVersion": "1.1.0",
           "threading": "any"
         }
       ],
@@ -7987,7 +8043,7 @@
               "type": "raw"
             },
             {
-              "description": "The key the view is bound to; empty until keyed state exists (views.md section 3.7)",
+              "description": "The key the view was opened with (view.open key:); every keyed variable the view reads and writes is that key's. Empty when it was opened with none (views.md section 6.2)",
               "hosts": [],
               "path": "view.key",
               "type": "string"
@@ -8111,7 +8167,7 @@
               "type": "raw"
             },
             {
-              "description": "The key the view is bound to; empty until keyed state exists (views.md section 3.7)",
+              "description": "The key the view was opened with (view.open key:); every keyed variable the view reads and writes is that key's. Empty when it was opened with none (views.md section 6.2)",
               "hosts": [],
               "path": "view.key",
               "type": "string"
@@ -8235,7 +8291,7 @@
               "type": "raw"
             },
             {
-              "description": "The key the view is bound to; empty until keyed state exists (views.md section 3.7)",
+              "description": "The key the view was opened with (view.open key:); every keyed variable the view reads and writes is that key's. Empty when it was opened with none (views.md section 6.2)",
               "hosts": [],
               "path": "view.key",
               "type": "string"
@@ -8384,7 +8440,7 @@
               "type": "raw"
             },
             {
-              "description": "The key the view is bound to; empty until keyed state exists (views.md section 3.7)",
+              "description": "The key the view was opened with (view.open key:); every keyed variable the view reads and writes is that key's. Empty when it was opened with none (views.md section 6.2)",
               "hosts": [],
               "path": "view.key",
               "type": "string"
@@ -8588,7 +8644,7 @@
               "type": "raw"
             },
             {
-              "description": "The key the view is bound to; empty until keyed state exists (views.md section 3.7)",
+              "description": "The key the view was opened with (view.open key:); every keyed variable the view reads and writes is that key's. Empty when it was opened with none (views.md section 6.2)",
               "hosts": [],
               "path": "view.key",
               "type": "string"
@@ -8741,7 +8797,7 @@
               "type": "raw"
             },
             {
-              "description": "The key the view is bound to; empty until keyed state exists (views.md section 3.7)",
+              "description": "The key the view was opened with (view.open key:); every keyed variable the view reads and writes is that key's. Empty when it was opened with none (views.md section 6.2)",
               "hosts": [],
               "path": "view.key",
               "type": "string"
@@ -8879,7 +8935,7 @@
               "type": "raw"
             },
             {
-              "description": "The key the view is bound to; empty until keyed state exists (views.md section 3.7)",
+              "description": "The key the view was opened with (view.open key:); every keyed variable the view reads and writes is that key's. Empty when it was opened with none (views.md section 6.2)",
               "hosts": [],
               "path": "view.key",
               "type": "string"
@@ -9028,7 +9084,7 @@
               "type": "raw"
             },
             {
-              "description": "The key the view is bound to; empty until keyed state exists (views.md section 3.7)",
+              "description": "The key the view was opened with (view.open key:); every keyed variable the view reads and writes is that key's. Empty when it was opened with none (views.md section 6.2)",
               "hosts": [],
               "path": "view.key",
               "type": "string"
@@ -9189,7 +9245,7 @@
               "type": "raw"
             },
             {
-              "description": "The key the view is bound to; empty until keyed state exists (views.md section 3.7)",
+              "description": "The key the view was opened with (view.open key:); every keyed variable the view reads and writes is that key's. Empty when it was opened with none (views.md section 6.2)",
               "hosts": [],
               "path": "view.key",
               "type": "string"

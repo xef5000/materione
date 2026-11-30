@@ -26,6 +26,8 @@ import java.util.logging.Logger;
  *   <tr><td>{@code server}</td><td>every viewer of every reading definition; for a {@code predicate} kind, every
  *       candidate for a visibility read and the attached viewers' candidates for a content read</td></tr>
  *   <tr><td>{@code session}</td><td>the one record that holds the instance</td></tr>
+ *   <tr><td>{@code keyed} K</td><td>the viewers of the reading definitions opened with the key K, and those opened
+ *       with none whose last render resolved K; for a {@code predicate} kind, as for {@code server}</td></tr>
  * </table>
  *
  * <p>An item variable wakes only the views bound to the exact subject stack that was written. A run's locals are
@@ -76,18 +78,30 @@ public final class ViewChanges implements VariableWriteObserver {
     }
 
     /**
-     * A keyed variable was written (logic.md §38): every view showing it is marked, as for a server variable, because
-     * no view is bound to a key yet; binding a view to a key narrows this to the viewers of that key (views.md §6.2).
+     * A keyed variable was written under {@code key} (logic.md §38): the viewers of the definitions that read it whose
+     * view was opened with that key, and those opened with none whose last render resolved it (views.md §5.3, §6.2). A
+     * {@code predicate} kind keys each viewer's render itself, so its candidates are marked as for a server write.
      */
     @Override
     public void keyedWritten(VariableDeclaration declaration, String key) {
         ReadsIndex current = index.get();
-        if (current == null) {
+        if (current == null || key == null) {
             return;
         }
         ReadsIndex.Reader[] readers = current.readers(declaration.scope(), declaration.id());
-        if (readers != null) {
-            server(readers);
+        if (readers == null) {
+            return;
+        }
+        for (ReadsIndex.Reader reader : readers) {
+            if (kinds.predicate(reader.view().kind())) {
+                server(new ReadsIndex.Reader[] {reader});
+            } else {
+                views.forEachShowing(reader.view(), record -> {
+                    if (record.showsKey(key)) {
+                        mark(record);
+                    }
+                });
+            }
         }
     }
 

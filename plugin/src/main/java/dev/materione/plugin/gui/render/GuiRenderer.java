@@ -1,9 +1,11 @@
 package dev.materione.plugin.gui.render;
 
+import dev.materione.api.diagnostics.DiagnosticCodes;
 import dev.materione.api.logic.LogicContext;
 import dev.materione.plugin.gui.RuntimeGuis;
 import dev.materione.plugin.gui.Viewer;
 import dev.materione.plugin.gui.event.GuiContexts;
+import dev.materione.plugin.view.RenderedKeys;
 import dev.materione.plugin.view.ViewerRecord;
 import dev.materione.plugin.logic.variable.VariableService;
 import java.util.Map;
@@ -23,6 +25,7 @@ public final class GuiRenderer {
     private final SlotRenderer slots;
     private final TitleRenderer titles;
     private final VariableService variables;
+    private final RenderReporter reporter;
 
     /** @param reporter where a problem the render worked around goes, rate-limited by the caller */
     public GuiRenderer(RenderReporter reporter) {
@@ -33,6 +36,7 @@ public final class GuiRenderer {
         this.slots = new SlotRenderer(reporter);
         this.titles = new TitleRenderer(reporter);
         this.variables = variables;
+        this.reporter = reporter;
     }
 
     /**
@@ -45,7 +49,23 @@ public final class GuiRenderer {
      * @param ticks the window's clock
      */
     public Rendered render(Viewer viewer, ViewerRecord session, RuntimeGuis.Live gui, boolean full, long ticks) {
-        LogicContext context = GuiContexts.build(viewer, session, Map.of(), variables);
+        // a view opened without a key renders each keyed variable's own key: the render records them, so a write to
+        // one of them re-renders this viewer (views.md section 5.3)
+        RenderedKeys.Trace keys = session.renderedKeys().begin();
+        LogicContext context = GuiContexts.build(viewer, session, Map.of(), variables, keys);
+        try {
+            return render(session, gui, full, ticks, context);
+        } finally {
+            if (keys.finish()) {
+                reporter.problem(DiagnosticCodes.VIEW_KEYS_OVERFLOW, gui.id(), "",
+                        "a render resolved more than " + RenderedKeys.LIMIT + " keys of keyed variables; this viewer "
+                                + "now re-renders on every write to the keyed variables it reads");
+            }
+        }
+    }
+
+    private Rendered render(
+            ViewerRecord session, RuntimeGuis.Live gui, boolean full, long ticks, LogicContext context) {
         Rendered slotRender = slots.render(gui, context, ticks, full ? null : GuiViewerState.of(session).rendered());
         recordPages(session, slotRender.lists());
         Rendered rendered;

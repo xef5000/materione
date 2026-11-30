@@ -30,6 +30,8 @@ public final class TestVariables {
         this.service = new VariableService(memory(VariableScope.PLAYER), memory(VariableScope.SERVER),
                 () -> new RuntimeVariables(Map.copyOf(declared)), ignored -> { });
         service.sessionStore(registry.sessions());
+        service.keyedStore(new dev.materione.plugin.logic.variable.KeyedValueStore(null, ignored -> { },
+                System::currentTimeMillis));
     }
 
     /** The service the runtime under test binds its runs through. */
@@ -50,6 +52,31 @@ public final class TestVariables {
                 sample, "");
         declared.put(declaration.id(), declaration);
         return declaration;
+    }
+
+    /**
+     * Declares {@code pack:key} as a keyed variable whose key is the template {@code keyTemplate} (logic.md section 38),
+     * typed and defaulted like {@code sample}, held in memory with no expiry.
+     */
+    public VariableDeclaration declareKeyed(String pack, String key, String keyTemplate, Object sample) {
+        VariableType type = sample instanceof Boolean ? VariableType.BOOLEAN
+                : sample instanceof Number ? VariableType.NUMBER : VariableType.STRING;
+        var declaration = new VariableDeclaration(NamespacedId.of(pack, key), VariableScope.KEYED, type, sample, "",
+                new VariableDeclaration.Keyed(keyTemplate, 0, false));
+        declared.put(declaration.id(), declaration);
+        return declaration;
+    }
+
+    /** Writes a keyed variable under {@code key} through the port, as a command run or the API would. */
+    public boolean putKeyed(VariableDeclaration declaration, String key, Object value) {
+        return ((dev.materione.api.logic.variable.KeyedVariableStore) service.store(VariableScope.KEYED))
+                .write(declaration, key, value);
+    }
+
+    /** The value of a keyed variable under {@code key}, or its declared default. */
+    public Object getKeyed(VariableDeclaration declaration, String key) {
+        return ((dev.materione.api.logic.variable.KeyedVariableStore) service.store(VariableScope.KEYED))
+                .read(declaration, key).orElse(declaration.defaultValue());
     }
 
     /** Writes a session variable of {@code record} through the port, admitting the record first. */
