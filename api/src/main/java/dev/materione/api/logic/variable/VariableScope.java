@@ -21,9 +21,15 @@ public enum VariableScope {
      * Held by one open view instance: private to one viewer of one opened view, kept by {@code view.back}, gone when the
      * view closes (views.md section 3.4). Its store is keyed by the view instance, not by a player.
      */
-    SESSION;
+    SESSION,
+    /**
+     * Held under a key the declaration names as a template ({@code key: "${args.trade}"}), rendered in the run that
+     * reads or writes (logic.md section 38, step 2). The value is the key's, whoever asks: two players who render the
+     * same key share it. Optionally expires ({@code ttl:}) and optionally outlives a restart ({@code durable:}).
+     */
+    KEYED;
 
-    /** The authored spelling ({@code player}, {@code server}, {@code item}, {@code session}). */
+    /** The authored spelling ({@code player}, {@code server}, {@code item}, {@code session}, {@code keyed}). */
     public String id() {
         return name().toLowerCase(Locale.ROOT);
     }

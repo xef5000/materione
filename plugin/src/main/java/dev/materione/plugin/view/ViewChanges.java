@@ -71,7 +71,23 @@ public final class ViewChanges implements VariableWriteObserver {
             case PLAYER -> player(readers, holder);
             case SERVER -> server(readers);
             case SESSION -> session(readers, holder);
-            case ITEM -> { }
+            case ITEM, KEYED -> { } // announced with their holder: stackWritten, keyedWritten
+        }
+    }
+
+    /**
+     * A keyed variable was written (logic.md §38): every view showing it is marked, as for a server variable, because
+     * no view is bound to a key yet; binding a view to a key narrows this to the viewers of that key (views.md §6.2).
+     */
+    @Override
+    public void keyedWritten(VariableDeclaration declaration, String key) {
+        ReadsIndex current = index.get();
+        if (current == null) {
+            return;
+        }
+        ReadsIndex.Reader[] readers = current.readers(declaration.scope(), declaration.id());
+        if (readers != null) {
+            server(readers);
         }
     }
 

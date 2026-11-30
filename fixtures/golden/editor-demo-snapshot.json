@@ -1353,13 +1353,13 @@
           "available": true,
           "category": "data",
           "deferred": false,
-          "description": "Stores a value in a run-local variable or a declared player, server, item or session variable",
+          "description": "Stores a value in a run-local variable or a declared player, server, item, session or keyed variable",
           "displayName": "Set variable",
           "id": "set_var",
           "parameters": [
             {
               "advanced": false,
-              "description": "Variable: a local name, session.<key>, player.<key>, item.<key> or server.<pack>.<key>",
+              "description": "Variable: a local name, session.<key>, player.<key>, item.<key>, keyed.<key> or server.<pack>.<key>",
               "id": "var",
               "label": "Var",
               "order": 0,
@@ -2901,13 +2901,13 @@
         {
           "available": true,
           "category": "data",
-          "description": "Compares a run-local variable or a declared player, server, item or session variable with a value",
+          "description": "Compares a run-local variable or a declared player, server, item, session or keyed variable with a value",
           "displayName": "Variable",
           "id": "var",
           "parameters": [
             {
               "advanced": false,
-              "description": "Variable: a local name, session.<key>, player.<key>, item.<key> or server.<pack>.<key>",
+              "description": "Variable: a local name, session.<key>, player.<key>, item.<key>, keyed.<key> or server.<pack>.<key>",
               "id": "var",
               "label": "Var",
               "order": 0,
@@ -14350,7 +14350,7 @@
         ]
       },
       {
-        "description": "A declared variable: stored per player, on the server, on an item stack or in one open view, typed, with a default. An item variable lives in the stack's own data: two stacks whose item variables differ do not stack together. A session variable belongs to one open view: private to that viewer, kept by view.back, gone when the view closes",
+        "description": "A declared variable: stored per player, on the server, on an item stack, in one open view or under a key, typed, with a default. An item variable lives in the stack's own data: two stacks whose item variables differ do not stack together. A session variable belongs to one open view: private to that viewer, kept by view.back, gone when the view closes. A keyed variable is held under the text its key template renders to in the run that reads or writes it, so every run that renders the same key shares one value; it may expire (ttl) and may outlive a restart (durable)",
         "directory": "variables",
         "displayName": "Variable",
         "expressionForm": "vars.{scope}.{pack}.{id}",
@@ -14362,9 +14362,10 @@
               "player",
               "server",
               "item",
-              "session"
+              "session",
+              "keyed"
             ],
-            "description": "Where the value is stored: player (per player), server (one for the server), item (on the item stack the run is about; stacks whose values differ do not stack) or session (one open view: private to that viewer, gone when the view closes)",
+            "description": "Where the value is stored: player (per player), server (one for the server), item (on the item stack the run is about; stacks whose values differ do not stack), session (one open view: private to that viewer, gone when the view closes) or keyed (under the text the key field renders to)",
             "id": "scope",
             "label": "Scope",
             "order": 0,
@@ -14410,6 +14411,40 @@
             "section": "general",
             "type": "string",
             "uiHint": "text"
+          },
+          {
+            "advanced": false,
+            "description": "keyed only, and required there: the key, a template rendered in every run that reads or writes the variable (${args.trade}); runs that render the same text share one value. Its roots must be available wherever the variable is used",
+            "id": "key",
+            "label": "Key",
+            "order": 0,
+            "required": false,
+            "section": "general",
+            "type": "string",
+            "uiHint": "text"
+          },
+          {
+            "advanced": true,
+            "description": "keyed only: how long a written value lives, as whole ticks (20 or more) or a duration such as 30s, 5m or 1h; a write restarts it, and an expired value reads as the default. No expiry when omitted",
+            "id": "ttl",
+            "label": "Ttl",
+            "order": 0,
+            "required": false,
+            "section": "general",
+            "type": "raw",
+            "uiHint": "advanced"
+          },
+          {
+            "advanced": false,
+            "default": "false",
+            "description": "keyed only: true keeps values across a restart (in the server's storage folder); false, the default, keeps them in memory only",
+            "id": "durable",
+            "label": "Durable",
+            "order": 0,
+            "required": false,
+            "section": "general",
+            "type": "boolean",
+            "uiHint": "toggle"
           }
         ]
       },
@@ -20875,7 +20910,7 @@
       ]
     },
     {
-      "description": "A declared variable: stored per player, on the server, on an item stack or in one open view, typed, with a default. An item variable lives in the stack's own data: two stacks whose item variables differ do not stack together. A session variable belongs to one open view: private to that viewer, kept by view.back, gone when the view closes",
+      "description": "A declared variable: stored per player, on the server, on an item stack, in one open view or under a key, typed, with a default. An item variable lives in the stack's own data: two stacks whose item variables differ do not stack together. A session variable belongs to one open view: private to that viewer, kept by view.back, gone when the view closes. A keyed variable is held under the text its key template renders to in the run that reads or writes it, so every run that renders the same key shares one value; it may expire (ttl) and may outlive a restart (durable)",
       "directory": "variables",
       "displayName": "Variable",
       "expressionForm": "vars.{scope}.{pack}.{id}",
@@ -20887,9 +20922,10 @@
             "player",
             "server",
             "item",
-            "session"
+            "session",
+            "keyed"
           ],
-          "description": "Where the value is stored: player (per player), server (one for the server), item (on the item stack the run is about; stacks whose values differ do not stack) or session (one open view: private to that viewer, gone when the view closes)",
+          "description": "Where the value is stored: player (per player), server (one for the server), item (on the item stack the run is about; stacks whose values differ do not stack), session (one open view: private to that viewer, gone when the view closes) or keyed (under the text the key field renders to)",
           "id": "scope",
           "label": "Scope",
           "order": 0,
@@ -20935,6 +20971,40 @@
           "section": "general",
           "type": "string",
           "uiHint": "text"
+        },
+        {
+          "advanced": false,
+          "description": "keyed only, and required there: the key, a template rendered in every run that reads or writes the variable (${args.trade}); runs that render the same text share one value. Its roots must be available wherever the variable is used",
+          "id": "key",
+          "label": "Key",
+          "order": 0,
+          "required": false,
+          "section": "general",
+          "type": "string",
+          "uiHint": "text"
+        },
+        {
+          "advanced": true,
+          "description": "keyed only: how long a written value lives, as whole ticks (20 or more) or a duration such as 30s, 5m or 1h; a write restarts it, and an expired value reads as the default. No expiry when omitted",
+          "id": "ttl",
+          "label": "Ttl",
+          "order": 0,
+          "required": false,
+          "section": "general",
+          "type": "raw",
+          "uiHint": "advanced"
+        },
+        {
+          "advanced": false,
+          "default": "false",
+          "description": "keyed only: true keeps values across a restart (in the server's storage folder); false, the default, keeps them in memory only",
+          "id": "durable",
+          "label": "Durable",
+          "order": 0,
+          "required": false,
+          "section": "general",
+          "type": "boolean",
+          "uiHint": "toggle"
         }
       ]
     },

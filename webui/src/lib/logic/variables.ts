@@ -14,10 +14,10 @@
 import { ops, unwrap, type FieldEditPayload, type ResourceRef, type RpcChannel } from '../api';
 import { isRecord } from './tree';
 
-export type VariableScope = 'player' | 'server' | 'item' | 'session';
+export type VariableScope = 'player' | 'server' | 'item' | 'session' | 'keyed';
 export type VariableType = 'number' | 'string' | 'boolean';
 
-export const VARIABLE_SCOPES: readonly VariableScope[] = ['player', 'server', 'item', 'session'];
+export const VARIABLE_SCOPES: readonly VariableScope[] = ['player', 'server', 'item', 'session', 'keyed'];
 export const VARIABLE_TYPES: readonly VariableType[] = ['number', 'string', 'boolean'];
 
 export interface DeclaredVariable {
@@ -29,6 +29,8 @@ export interface DeclaredVariable {
   type: VariableType;
   default: unknown;
   description: string;
+  /** The key template of a keyed variable (`${args.trade}`, logic.md section 38); absent for every other scope. */
+  keyTemplate?: string;
   /** The file that declares it. */
   path: string;
 }
@@ -40,6 +42,12 @@ export interface VariableSpec {
   type: VariableType;
   default?: unknown;
   description?: string;
+  /** keyed only, and required there: the key template. */
+  keyTemplate?: string;
+  /** keyed only: how long a written value lives (`60s`, or whole ticks); omitted for no expiry. */
+  ttl?: string;
+  /** keyed only: keep values across a restart. */
+  durable?: boolean;
 }
 
 const KEY = /^[a-z][a-z0-9_]*$/;
@@ -48,7 +56,7 @@ const KEY = /^[a-z][a-z0-9_]*$/;
 export function keyProblem(key: string, existing: readonly DeclaredVariable[], pack: string): string | null {
   if (!key) return 'Name the variable.';
   if (!KEY.test(key)) return 'Use lowercase letters, digits and underscores, starting with a letter.';
-  if (['local', 'session', 'player', 'server', 'item'].includes(key)) return `"${key}" is a scope name and cannot be a variable.`;
+  if (['local', 'session', 'player', 'server', 'item', 'keyed'].includes(key)) return `"${key}" is a scope name and cannot be a variable.`;
   if (existing.some((variable) => variable.pack === pack && variable.key === key)) return `${pack}:${key} is already declared.`;
   return null;
 }
@@ -75,6 +83,7 @@ export function declarationsOf(pack: string, path: string, parsed: unknown): Dec
       type,
       default: body.default ?? defaultOf(type),
       description: typeof body.description === 'string' ? body.description : '',
+      ...(scope === 'keyed' && typeof body.key === 'string' ? { keyTemplate: body.key } : {}),
       path,
     });
   }
@@ -106,10 +115,27 @@ export async function loadDeclared(channel: RpcChannel, resources: readonly Reso
   return out;
 }
 
+/** The keyed fields of a declaration (`key`, `ttl`, `durable`), only for the keyed scope and only when given. */
+function keyedFields(spec: VariableSpec): Record<string, unknown> {
+  if (spec.scope !== 'keyed') return {};
+  const fields: Record<string, unknown> = { key: spec.keyTemplate ?? '' };
+  if (spec.ttl) fields.ttl = spec.ttl;
+  if (spec.durable) fields.durable = true;
+  return fields;
+}
+
+/** Why a keyed declaration cannot be written, or null: a keyed variable needs its key template. */
+export function keyedProblem(spec: Pick<VariableSpec, 'scope' | 'keyTemplate'>): string | null {
+  if (spec.scope !== 'keyed') return null;
+  if (!spec.keyTemplate?.trim()) return 'A keyed variable needs a key, such as ${args.trade}.';
+  return null;
+}
+
 /** The field edits that write a declaration into an existing variables document. */
 export function declarationEdits(spec: VariableSpec): FieldEditPayload[] {
   const body: Record<string, unknown> = { scope: spec.scope, type: spec.type, default: spec.default ?? defaultOf(spec.type) };
   if (spec.description) body.description = spec.description;
+  Object.assign(body, keyedFields(spec));
   return [{ field: [spec.key], value: body }];
 }
 
@@ -140,6 +166,7 @@ export async function declareVariable(
     { field: [spec.key, 'type'], value: spec.type },
     { field: [spec.key, 'default'], value: spec.default ?? defaultOf(spec.type) },
     ...(spec.description ? [{ field: [spec.key, 'description'], value: spec.description }] : []),
+    ...Object.entries(keyedFields(spec)).map(([name, value]) => ({ field: [spec.key, name], value })),
   ];
   unwrap(await ops.setFields(channel, pack, path, Number(created.rev), edits));
   return finish(pack, path, spec);
@@ -154,6 +181,7 @@ function finish(pack: string, path: string, spec: VariableSpec): DeclaredVariabl
     type: spec.type,
     default: spec.default ?? defaultOf(spec.type),
     description: spec.description ?? '',
+    ...(spec.scope === 'keyed' && spec.keyTemplate ? { keyTemplate: spec.keyTemplate } : {}),
     path,
   };
 }

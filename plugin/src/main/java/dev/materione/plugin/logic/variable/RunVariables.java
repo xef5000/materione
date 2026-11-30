@@ -1,6 +1,7 @@
 package dev.materione.plugin.logic.variable;
 
 import dev.materione.api.NamespacedId;
+import dev.materione.api.logic.variable.KeyedVariableStore;
 import dev.materione.api.logic.variable.StackRef;
 import dev.materione.api.logic.variable.StackVariableStore;
 import dev.materione.api.logic.variable.VariableBinding;
@@ -17,7 +18,7 @@ import java.util.function.Function;
 
 /**
  * One run's {@link VariableBinding}: the live declarations, and the stores of the run's player, of the server, of the
- * run's view instance and of the run's item stack. Built per fired event by {@link VariableService#bind}, so a run reads the declarations
+ * run's view instance, of the run's item stack and of the keys the run names. Built per fired event by {@link VariableService#bind}, so a run reads the declarations
  * of the shadow it started with and the values of the player and the stack it belongs to.
  *
  * <p>A run with no player (an explosion) reaches the server scope and no player scope: its player reads are absent
@@ -121,6 +122,32 @@ final class RunVariables implements VariableBinding {
         VariableStore store = stores.get(declaration.scope());
         return store == null ? new VariableOps.Outcome(false, null, "variable store is unavailable")
                 : store.mutate(declaration, holderOf(declaration), operation, operand);
+    }
+
+    @Override
+    public Optional<Object> stored(VariableDeclaration declaration, String key) {
+        KeyedVariableStore store = keyedStore();
+        return store == null || key == null ? Optional.empty() : store.read(declaration, key);
+    }
+
+    @Override
+    public boolean store(VariableDeclaration declaration, String key, Object value) {
+        KeyedVariableStore store = keyedStore();
+        return store != null && key != null && store.write(declaration, key, value);
+    }
+
+    @Override
+    public VariableOps.Outcome mutate(
+            VariableDeclaration declaration, String key, VariableOp operation, Object operand) {
+        KeyedVariableStore store = keyedStore();
+        return store == null || key == null
+                ? new VariableOps.Outcome(false, null, "keyed variables are unavailable")
+                : store.mutate(declaration, key, operation, operand);
+    }
+
+    /** The keyed scope's store (logic.md §38), or null when none is registered. */
+    private KeyedVariableStore keyedStore() {
+        return stores.get(VariableScope.KEYED) instanceof KeyedVariableStore keyed ? keyed : null;
     }
 
     /**

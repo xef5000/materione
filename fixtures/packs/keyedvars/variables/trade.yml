@@ -1,0 +1,23 @@
+# Keyed variables (logic.md section 38): one declaration is one family of values, one per key. The key is a template
+# rendered in the run, here the trade id a command argument names, so every run that names trade "t1" reads and writes the
+# same offer, whoever runs it.
+offer:
+  scope: keyed
+  key: "${args.trade}"
+  type: number
+  default: 0
+  ttl: 60s
+  description: "QA and harness: the coins offered in one trade; forgotten a minute after the last change"
+ready:
+  scope: keyed
+  key: "${args.trade}"
+  type: boolean
+  default: false
+  description: "QA and harness: whether a trade was marked ready"
+ledger:
+  scope: keyed
+  key: "${args.trade}"
+  type: number
+  default: 0
+  durable: true
+  description: "QA and harness: a total kept across a restart"

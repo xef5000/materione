@@ -514,6 +514,10 @@ public final class MaterionePlugin extends JavaPlugin {
                 },
                 this::liveDeclarations,
                 diagnostics::publish);
+        // keyed variables (logic.md section 38): in memory, and the durable ones in a file beside variables.json
+        variables.keyedStore(new dev.materione.plugin.logic.variable.KeyedValueStore(
+                getDataFolder().toPath().resolve("storage").resolve("keyed-variables.json"), getLogger()::warning,
+                System::currentTimeMillis));
         logic = new dev.materione.plugin.logic.LogicService(this, registries, scheduling, diagnostics::publish,
                 settings == null ? null : settings.getString("default_currency", "materione:money"),
                 variables);

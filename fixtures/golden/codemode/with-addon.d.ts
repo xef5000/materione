@@ -722,11 +722,11 @@ interface SoundFields {
 interface SoundHandle extends ResourceHandle<"sound", SoundFields> {}
 
 /**
- * A declared variable: stored per player, on the server, on an item stack or in one open view, typed, with a default. An item variable lives in the stack's own data: two stacks whose item variables differ do not stack together. A session variable belongs to one open view: private to that viewer, kept by view.back, gone when the view closes.
+ * A declared variable: stored per player, on the server, on an item stack, in one open view or under a key, typed, with a default. An item variable lives in the stack's own data: two stacks whose item variables differ do not stack together. A session variable belongs to one open view: private to that viewer, kept by view.back, gone when the view closes. A keyed variable is held under the text its key template renders to in the run that reads or writes it, so every run that renders the same key shares one value; it may expire (ttl) and may outlive a restart (durable)
  * Content type `variable`, stored under `variables/`.
  */
 interface VariableFields {
-  /** Where the value is stored: player (per player), server (one for the server), item (on the item stack the run is about; stacks whose values differ do not stack) or session (one open view: private to that viewer, gone when the view closes) */
+  /** Where the value is stored: player (per player), server (one for the server), item (on the item stack the run is about; stacks whose values differ do not stack), session (one open view: private to that viewer, gone when the view closes) or keyed (under the text the key field renders to) */
   scope: string;
   /** The value's type: number, string or boolean. */
   type: string;
@@ -734,6 +734,15 @@ interface VariableFields {
   default?: JsonValue;
   /** Note shown in the studio and by /materione var list. */
   description?: string;
+  /** keyed only, and required there: the key, a template rendered in every run that reads or writes the variable (${args.trade}); runs that render the same text share one value. Its roots must be available wherever the variable is used. */
+  key?: string;
+  /** keyed only: how long a written value lives, as whole ticks (20 or more) or a duration such as 30s, 5m or 1h; a write restarts it, and an expired value reads as the default. No expiry when omitted. */
+  ttl?: JsonValue;
+  /**
+   * keyed only: true keeps values across a restart (in the server's storage folder); false, the default, keeps them in memory only.
+   * @defaultValue false
+   */
+  durable?: boolean;
 }
 
 interface VariableHandle extends ResourceHandle<"variable", VariableFields> {}
@@ -4162,7 +4171,7 @@ interface SetBlockActionParams extends ActionOptions {
 
 /** Parameters of `set_var`. */
 interface SetVarActionParams extends ActionOptions {
-  /** Variable: a local name, session.<key>, player.<key>, item.<key> or server.<pack>.<key>. */
+  /** Variable: a local name, session.<key>, player.<key>, item.<key>, keyed.<key> or server.<pack>.<key>. */
   var?: string | Ref<"variable">;
   /** Run-local variable name (the M2 spelling of var:) */
   name?: string;
@@ -4633,7 +4642,7 @@ interface ActionCatalog {
    */
   setBlock(params: SetBlockActionParams | string | Expr, options?: ActionOptions): ActionStep<"set_block">;
   /**
-   * Stores a value in a run-local variable or a declared player, server, item or session variable.
+   * Stores a value in a run-local variable or a declared player, server, item, session or keyed variable.
    * @since 2.0.0
    * @registeredBy materione
    * @category data
@@ -4934,7 +4943,7 @@ interface SlotHasConditionParams {
 
 /** Parameters of the `var` condition. */
 interface VarConditionParams {
-  /** Variable: a local name, session.<key>, player.<key>, item.<key> or server.<pack>.<key>. */
+  /** Variable: a local name, session.<key>, player.<key>, item.<key>, keyed.<key> or server.<pack>.<key>. */
   var: string | Ref<"variable">;
   /**
    * How to compare.
@@ -5035,7 +5044,7 @@ interface ConditionCatalog {
    */
   slotHas(params: SlotHasConditionParams): Condition<"slot_has">;
   /**
-   * Compares a run-local variable or a declared player, server, item or session variable with a value.
+   * Compares a run-local variable or a declared player, server, item, session or keyed variable with a value.
    * @since 2.0.0
    * @registeredBy materione
    * @category data

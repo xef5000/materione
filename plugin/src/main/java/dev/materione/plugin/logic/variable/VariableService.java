@@ -50,6 +50,7 @@ public final class VariableService implements AutoCloseable {
     private final StackMissReports stackMisses;
     private final VariablesApi api = new Api();
     private volatile ViewPort views = ViewPort.NONE;
+    private final KeyedScope keyed;
     private volatile boolean closed;
 
     /**
@@ -110,6 +111,7 @@ public final class VariableService implements AutoCloseable {
         }
         this.held = held == null ? HeldStacks.NONE : held;
         this.stackMisses = new StackMissReports(clock, diagnostics);
+        this.keyed = new KeyedScope(this::declaration, diagnostics);
     }
 
     /** The binding a run for {@code player} (null for a run with no player) reads and writes through. */
@@ -175,7 +177,15 @@ public final class VariableService implements AutoCloseable {
     }
 
     /**
-     * Registers who hears every successful write to a player, server, session or item variable (views.md §5.3).
+     * Registers the {@code keyed} scope's store (logic.md §38). Called once at boot, before any run; the flush loop
+     * saves its durable values and sweeps its expired ones from then on.
+     */
+    public void keyedStore(KeyedValueStore store) {
+        stores.put(VariableScope.KEYED, keyed.register(store, () -> writeObserver));
+    }
+
+    /**
+     * Registers who hears every successful write to a player, server, session, item or keyed variable (views.md §5.3).
      * Replaces the previous observer; the stores consult the current one on each write.
      */
     public void writeObserver(VariableWriteObserver observer) {
@@ -224,17 +234,27 @@ public final class VariableService implements AutoCloseable {
      * retried on the next tick, so nothing is lost while the disk recovers.
      */
     public void flushIfDirty() {
-        if (!(serverStorage instanceof ServerVariableStore server)) {
-            return;
+        if (serverStorage instanceof ServerVariableStore server) {
+            try {
+                server.flush();
+            } catch (IOException failed) {
+                diagnostics.accept(new Diagnostic(DiagnosticCodes.VARIABLE_STORE_FAILED,
+                        Severity.WARN,
+                        "server variables could not be written: " + failed.getMessage(), null, null,
+                        "check that the server's storage folder is writable; the write is retried"));
+            }
         }
-        try {
-            server.flush();
-        } catch (IOException failed) {
-            diagnostics.accept(new Diagnostic(DiagnosticCodes.VARIABLE_STORE_FAILED,
-                    Severity.WARN,
-                    "server variables could not be written: " + failed.getMessage(), null, null,
-                    "check that the server's storage folder is writable; the write is retried"));
-        }
+        keyed.flush();
+    }
+
+    /** Removes a bounded batch of expired keyed values (reads never see them; this keeps memory and the file small). */
+    public void sweepExpired() {
+        keyed.sweep();
+    }
+
+    /** The keyed scope's store, or null when none is registered (for {@code /materione var}). */
+    public KeyedValueStore keyedValues() {
+        return keyed.values();
     }
 
     /**
@@ -269,6 +289,7 @@ public final class VariableService implements AutoCloseable {
             if (closed) {
                 return;
             }
+            sweepExpired();
             flushIfDirty();
             scheduleLater.accept(this);
         }
@@ -301,8 +322,9 @@ public final class VariableService implements AutoCloseable {
             }
             VariableDeclaration declared = found.get();
             if (declared.scope() == VariableScope.SESSION) { return sessionRefused(id); }
+            if (declared.scope() == VariableScope.KEYED) { return KeyedScope.refusedForPlayer(id); }
             if (declared.scope() == VariableScope.ITEM) {
-                return getItem(declared, player);
+                return new HeldItemAccess(stackStore, held).get(declared, player);
             }
             VariableStore store = stores.get(declared.scope());
             UUID holder = declared.scope() == VariableScope.PLAYER ? player : null;
@@ -322,44 +344,14 @@ public final class VariableService implements AutoCloseable {
                     id + " is a session variable: it lives in one open view and is reached from that view's rules");
         }
 
-        /** An item variable of the stack the player holds in the main hand (logic.md §38); an empty hand reads the default. */
-        private ApiResult<Object> getItem(VariableDeclaration declared, UUID player) {
-            if (stackStore == null) {
-                return ApiResult.fail(DiagnosticCodes.VARIABLE_STORE_FAILED,
-                        declared.id() + ": item variables are not available");
-            }
-            try {
-                Optional<StackRef> stack = player == null ? Optional.empty() : held.mainHand(player);
-                if (stack.isEmpty()) {
-                    return ApiResult.ok(declared.defaultValue());
-                }
-                return ApiResult.ok(stackStore.read(declared, stack.get()).orElse(declared.defaultValue()));
-            } catch (ReadUnavailableException unavailable) {
-                return ApiResult.fail(DiagnosticCodes.VARIABLE_STORE_FAILED,
-                        declared.id() + " is unavailable: " + unavailable.getMessage());
-            }
+        @Override
+        public ApiResult<Object> getKeyed(NamespacedId id, String key) {
+            return keyed.get(id, key);
         }
 
-        private ApiResult<Object> setItem(VariableDeclaration declared, NamespacedId id, UUID player, Object stored) {
-            if (stackStore == null) {
-                return ApiResult.fail(DiagnosticCodes.VARIABLE_STORE_FAILED, id + ": item variables are not available");
-            }
-            if (player == null) {
-                return ApiResult.fail(DiagnosticCodes.VARIABLE_STORE_FAILED,
-                        id + " is an item variable: name the player holding the item");
-            }
-            Optional<StackRef> stack;
-            try {
-                stack = held.mainHand(player);
-            } catch (ReadUnavailableException unavailable) {
-                return ApiResult.fail(DiagnosticCodes.VARIABLE_STORE_FAILED,
-                        id + " is unavailable: " + unavailable.getMessage());
-            }
-            if (stack.isEmpty() || !stackStore.write(declared, stack.get(), stored)) {
-                return ApiResult.fail(DiagnosticCodes.VARIABLE_STORE_FAILED,
-                        id + " could not be written (the player is offline, holds nothing, or the store refused)");
-            }
-            return ApiResult.ok(stored == null ? declared.defaultValue() : stored);
+        @Override
+        public ApiResult<Object> setKeyed(ActorContext actor, NamespacedId id, String key, Object value) {
+            return keyed.set(actor, id, key, value);
         }
 
         @Override
@@ -382,8 +374,9 @@ public final class VariableService implements AutoCloseable {
                 stored = coerced.get();
             }
             if (declared.scope() == VariableScope.SESSION) { return sessionRefused(id); }
+            if (declared.scope() == VariableScope.KEYED) { return KeyedScope.refusedForPlayer(id); }
             if (declared.scope() == VariableScope.ITEM) {
-                return setItem(declared, id, player, stored);
+                return new HeldItemAccess(stackStore, held).set(declared, id, player, stored);
             }
             if (declared.scope() == VariableScope.PLAYER && player == null) {
                 return ApiResult.fail(DiagnosticCodes.VARIABLE_STORE_FAILED, id + " is a player variable: name a player");

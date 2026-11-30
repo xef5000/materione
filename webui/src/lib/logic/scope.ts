@@ -88,7 +88,7 @@ function written(graph: Graph, owner: string, vocabulary: Vocabulary): ScopeEntr
     const name = typeof payload.var === 'string' ? payload.var : typeof payload.name === 'string' ? payload.name : '';
     if (!name || name.includes('${')) continue;
     if (name.startsWith('local.')) note(`vars.${name.slice('local.'.length)}`, 'Written earlier in this run');
-    else if (!/^(player|server|item|session)\./.test(name) && !name.includes(':')) note(`vars.${name}`, 'Written earlier in this run');
+    else if (!/^(player|server|item|session|keyed)\./.test(name) && !name.includes(':')) note(`vars.${name}`, 'Written earlier in this run');
   }
   return out;
 }

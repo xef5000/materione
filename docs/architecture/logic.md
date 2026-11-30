@@ -1967,10 +1967,11 @@ shape, `vars.item.<pack>.<key>` reads the stack of a trigger-declared run, and `
 `StackVariableStore` into that stack's own PDC. An item-triggered `view.open` carries the same handle in
 the view binding, so GUI open gates, renders and click rules read and write the same state. A GUI open
 with no subject reads the default and fails writes with the rate-limited `MTR-0065`.
-Step 2 is designed, not built: an expression-keyed holder, `ttl:`, expiry, the entity holder and one
-general holder port replace the holder-specific shape once there is more than the stack addition. The
-existing `player`, `server` and `session` files and every current `vars.*` spelling remain unchanged;
-the only Step 1 reserved-word migration is a local named `item`, diagnosed by `MTR-0063`.
+Step 2's open key is built (#499): `scope: keyed` with a `key:` template rendered in the run, `ttl:`
+with lazy expiry and `durable:`, behind a key-specialized `KeyedVariableStore`. The entity holder, the
+`expire` trigger and the one general holder port are still designed, not built. The existing `player`,
+`server` and `session` files and every current `vars.*` spelling remain unchanged; the reserved-word
+migrations are a local named `item` (step 1) or `keyed` (step 2), diagnosed by `MTR-0063`.
 
 **Diagnostics and the rest**
 
@@ -3974,13 +3975,14 @@ subject-less run is a different primitive (a `world`-scoped run) and is not prop
 
 ---
 
-## 38. Decisions taken in #333 (keyed state: step 1, the item scope; step 2 designed, not built)
+## 38. Decisions taken in #333 (keyed state: step 1, the item scope; step 2, the open key)
 
 [#333](https://github.com/xef5000/materione/issues/333) is rank 7 of the benchmark ([`agent-benchmark.md`](agent-benchmark.md) §4.2, the `STATE`
 gap) and the last blocker of #320's own example: Bloodfang's level lives on the sword, not on the player. The variable store of §3 and §20 has
 four scopes whose holders are fixed (the run, a GUI window, a player, the server). The primitive the benchmark asks for is **state by holder**
 ([`primitives.md`](primitives.md) §4.6, §5.2: `player` and `server` are special cases of a keyed store), delivered in two steps. **Step 1 (built here)
-adds one holder, the item stack a run is about.** **Step 2 (designed here, not built) opens the key.** Neither adds a feature: nothing in the engine
+adds one holder, the item stack a run is about.** **Step 2 opens the key** (designed here; its open key, `ttl:` and `durable:` built by #499,
+the entity holder and the `expire` trigger not yet). Neither adds a feature: nothing in the engine
 is named for a weapon, a level or a trade. The code of step 1 is in `api.logic.variable` (`VariableScope.ITEM`, `StackRef`, `StackVariableStore`),
 `behavior` (`MapLogicContext`, `ExprRoots`, `CompileUnit`), `content.variable` (`VariablesType`), `plugin.logic.variable` (`PdcStackVariableStore`,
 `BukkitStackRef`, `RunVariables`, `VariableService`), `plugin.runtime.behavior` (`BehaviorService`, `WorldEvents`),
@@ -4087,10 +4089,10 @@ SDK is generated from the same description). Each decision is reversible by the 
 | U4 self-description | a value of the `scope` enum of the `variable` type in the registry; the editor's picker, `authoring.describe` and the SDK read it from there. No hand-written schema, no SDK code |
 | U5 safety | offline-validated (`MTR-0060` at load for a run that cannot name a stack, `MTR-0063`/`MTR-0064` as for every scope); a run with no stack, an offline owner, another region, a vanished stack and a reused object all degrade to default and a rate-limited diagnostic, never an exception into the server |
 
-### Step 2: the open key (designed here, built when T02 or F1 is scheduled)
+### Step 2: the open key (designed here; the key, `ttl:` and `durable:` built by #499)
 
-The issue's step 2 and [`primitives.md`](primitives.md) §5.2 describe it in a paragraph; this is the design the build will start from. Nothing below is implemented, and
-nothing in step 1 needs it.
+The issue's step 2 and [`primitives.md`](primitives.md) §5.2 describe it in a paragraph; this is the design the build started from. What #499 built and where it
+departs from the design is in "Step 2 as built" below; nothing in step 1 needs it.
 
 13. **The holder becomes a value and the port becomes one.** `VariableHolder` is a sealed type: `Player(uuid)`, `Server`, `Session(id)`, `Stack(StackRef)`, `Entity(uuid)`, `Key(text)`. `VariableStore.read/write/mutate(declaration, holder, …)` takes it, and the
     `(declaration, UUID)` methods stay as default adapters (`Player`, or `Server` for a null id) so a cross-server adapter written against the shipped port (#25) keeps working. `StackVariableStore` folds into it,
@@ -4111,12 +4113,74 @@ nothing in step 1 needs it.
 19. **Budgets.** A keyed read is one map lookup and one clock compare; the sweeper is bounded per tick and runs only while entries with a `ttl` exist; the key expression is compiled once at load (§15). The store is concurrent-read-safe
     (a concurrent map, writes serialised per key) so a view on another region may read it (views.md §6.2's last row).
 
+### Step 2 as built (#499)
+
+[#499](https://github.com/xef5000/materione/issues/499) builds the open key, which benchmark T02 needs (its pending request), and leaves the entity holder and
+`expire` to F1 and to subject-less runs. The code is in `api.logic.variable` (`VariableScope.KEYED`, `VariableDeclaration.Keyed`,
+`KeyedVariableStore`, the key-aware `VariableBinding` and `VariablesApi` methods), `behavior` (`VariableKeys`, `ExprRoots.KeyRoots`,
+`MapLogicContext`, `CompileUnit`), `content.variable` (`VariablesType`) and `plugin.logic.variable` (`KeyedValueStore`, `KeyedScope`,
+`ObservedKeyedVariableStore`, `DeclaredAccess`, `RunVariables`, `VariableService`), with `set_var`, the `var` condition, `/materione var`
+and `ViewChanges`; the fixtures are `fixtures/packs/keyedvars/`.
+
+20. **The declaration.** `scope: keyed` takes `key:` (required: a template), `ttl:` (optional: whole ticks of 20 or more, or a duration
+    such as `30s` or `1h30m`, parsed as a timer's interval is, §44) and `durable:` (optional, default `false`). They live in
+    `VariableDeclaration.Keyed`, null for every other scope. A keyed declaration with no key, an unreadable `ttl` or `durable`, or any of
+    the three on another scope, is quarantined like any malformed resource. `keyed` is the sixth reserved scope word.
+21. **The key is rendered by one function, in the run.** `VariableKeys.render` renders the declaration's template against the run's context
+    (no `%placeholder%` pass) for an expression read (`vars.keyed.<pack>.<name>`), a `set_var` and a `var` condition alike, so the three agree.
+    A key is a template of paths: it calls no function (it is compiled without the function registry) and it may not read a keyed variable.
+    A key that renders to empty text names no value: a read is the default and a write fails (`set_var` reports "renders to nothing").
+22. **The key's roots are checked at each use (decision 14, as designed).** `ExprRoots.collect` takes a `KeyRoots` lookup, so a read of
+    `vars.keyed.trade.offer` counts the roots of that declaration's key; `set_var` and the `var` condition declare them through
+    `ParamReader.requireRoot` (`DeclaredAccess.requireHolder`). A trigger or a GUI that cannot supply them is `MTR-0060` at load. A key that
+    calls a function or reads a keyed variable is refused where it is used (`MTR-0022`).
+23. **One store, lazy expiry, atomic writes.** `KeyedValueStore` holds values by variable id, then key, each with its expiry (epoch
+    milliseconds) beside it. A read past the expiry is absent whether or not anything removed it. A write, and every successful `mutate`,
+    restarts the expiry. Every `set_var` on a keyed variable is one atomic `mutate`, as on a server variable, so two players adding to one
+    trade's offer lose no update; `set_var` on a keyed variable runs on any thread. A value that no longer fits a changed type reads as unset.
+24. **Upkeep rides the server flush loop.** Every flush tick (5 seconds) sweeps at most 1 024 expired entries, then writes the durable values
+    to `storage/keyed-variables.json` when one changed (atomic temporary-file move, a corrupt file set aside, as `variables.json`). Expired
+    values are left out of the file, and a value read back past its saved expiry is dropped.
+25. **Views.** A keyed write is announced with its key (`VariableWriteObserver.keyedWritten`), and `ViewChanges` marks every view showing
+    the variable, as for a server variable, because no view is bound to a key yet. Row V5 ([`views.md`](views.md) §6.2, §13) narrows that to the
+    viewers of the written key.
+26. **Who reaches a value outside a run.** `VariablesApi.getKeyed` and `setKeyed` take the key; `get` and `set` refuse a keyed variable,
+    because a player names no key. `/materione var get|set <key> <pack:name>` names the key where a player variable names the player, and
+    `var list` shows how many keys are held.
+
+**Owner questions 4 and 5, as built.** Question 4 is answered by the design's default: a keyed variable lives in memory unless it says
+`durable: true`; the field is in the schema, the editor's declare form and the SDK, so the choice is always visible. Question 5 (the entity
+holder's spelling) stays open for F1, which is the only task that needs it.
+
+**Deviations from the design.**
+
+| Design | As built | Why |
+|---|---|---|
+| Decision 13: a sealed `VariableHolder` and one port | `KeyedVariableStore` extends the shipped port with key overloads, as `StackVariableStore` does for stacks | The general port changes every adapter for holders only step 2's remaining half (the entity) needs; the specialized extension keeps a #25 adapter source-compatible, and folding both into one port stays the design |
+| Decision 15: the sweeper fires `expire` | The sweeper only removes | `expire` has no subject; the design already said it waits for subject-less runs (§37 owner question 3) |
+| Decision 18: `player`, `server`, `session` restated as named keys | Not restated in code | Documentation only in the design; no behavior depends on it |
+| Decision 19: writes serialised per key | `ConcurrentHashMap.compute` per key | The same property, provided by the map |
+
+**Not built, on purpose.** The entity holder (decision 17, F1), the `expire` trigger (decision 15), the general holder port (decision 13),
+per-write expiry, and a cap on the number of keys a declaration may hold (a key the author never expires stays until it is cleared;
+`ttl:` is how a pack bounds it). A view bound to a key is #335 row V5.
+
+**Verification.** `VariablesTypeTest` (the schema, the keyed fields, `ttl` as ticks or a duration, the rejections), `VariableKeysTest` (render,
+an empty key, the key's limits, the roots it adds, the reserved word), `KeyedValueStoreTest` (keys, the type check, lazy expiry, a write
+restarting the expiry, a mutation past expiry, 8 threads x 500 adds losing none, the bounded sweep, the durable file round trip with its
+expiry, a corrupt file), `KeyedScopeFlowTest` (two runs on one key share a value and another key has its own, a template key, the `var`
+condition, expiry seen by every reader, a run that cannot render its key, the required roots and thread, a key that reads a keyed variable,
+the API, the observer), `KeyedVarsPipelineTest` (the fixture pack from files, `MTR-0060` for a read, a condition and a write on a trigger
+without `args`, quarantine of malformed declarations), `PaperKeyedVarsIT` on Paper 1.21.4 (two players on one trade, another trade, the
+`var` condition, `/materione var` by key, a durable value across a restart and a memory one gone), and the QA catalog's `keyedvars` suite
+(passed on a branch run with the 26.x probe; not blessed, because blessing runs happen on main). Benchmark T02 now fails on VIEW only.
+
 ### Migration statement
 
 Every existing `variables/` file keeps its meaning and its bytes: the schema is additive (master §5.5), unknown keys are still preserved (§5.6), and `scope: player` and `scope: server` are read exactly as before. Every existing
 `vars.local`, `vars.session`, `vars.player.*` and `vars.server.*` read keeps its meaning; the bare `vars.x` is still a local. **One narrowing:** `item` becomes a reserved scope word, so a run-local named `item` (`vars.item`,
-`set_var: {var: item}`) is `MTR-0063` where it used to be a local. No shipped pack, fixture or test names one (searched), and the owner confirmed (2026-11-19) that there is no public release to protect; step 2 will reserve `keyed`
-and `entity` the same way, and a pack that used them as local names is told by `MTR-0063` at load, not at run time. The `durability` mechanic is untouched (its counters stay `materione:durability-used`/`-max`); folding it onto this scope is a follow-up
+`set_var: {var: item}`) is `MTR-0063` where it used to be a local. No shipped pack, fixture or test names one (searched), and the owner confirmed (2026-11-19) that there is no public release to protect; step 2 reserves `keyed`
+(#499) and will reserve `entity` the same way, and a pack that used them as local names is told by `MTR-0063` at load, not at run time. The `durability` mechanic is untouched (its counters stay `materione:durability-used`/`-max`); folding it onto this scope is a follow-up
 the issue names, not part of step 1.
 
 ### Deviations from the issue's sketch
@@ -4129,7 +4193,7 @@ the issue names, not part of step 1.
 
 ### Not built, on purpose
 
-Step 2 in full (`keyed`, `ttl`, `expire`, the entity holder, the generalized port). Stack custody and folding
+Step 2's entity holder, `expire` trigger and generalized port (its key, `ttl:` and `durable:` are built, above). Stack custody and folding
 `durability` onto the item scope. A stable holder id written to stacks for cross-handle view matching (step 1
 observes the exact handle bound by `view.open` and writes no extra bytes). Atomic `mutate` for stacks. An
 `item`-scope `variable` list source.

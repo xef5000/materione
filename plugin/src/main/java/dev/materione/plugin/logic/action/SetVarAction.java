@@ -21,6 +21,7 @@ import dev.materione.api.logic.variable.VariableOps;
 import dev.materione.api.logic.variable.VariableRef;
 import dev.materione.api.logic.variable.VariableScope;
 import dev.materione.api.logic.variable.VariableType;
+import dev.materione.plugin.logic.variable.DeclaredAccess;
 import dev.materione.api.registry.ParameterSchema;
 import dev.materione.api.registry.ParameterType;
 import dev.materione.api.registry.SelfDescription;
@@ -87,10 +88,10 @@ public final class SetVarAction implements ActionType<SetVarAction.Params> {
     @Override
     public ActionDescription describe() {
         return ActionDescription.of(new SelfDescription("Set variable",
-                "Stores a value in a run-local variable or a declared player, server, item or session variable",
+                "Stores a value in a run-local variable or a declared player, server, item, session or keyed variable",
                 List.of(
                         new ParameterSchema("var", ParameterType.STRING, false, null,
-                                "Variable: a local name, session.<key>, player.<key>, item.<key> or server.<pack>.<key>",
+                                "Variable: a local name, session.<key>, player.<key>, item.<key>, keyed.<key> or server.<pack>.<key>",
                                 null, null).withWidget("variable", ""),
                         new ParameterSchema("name", ParameterType.STRING, false, null,
                                 "Run-local variable name (the M2 spelling of var:)", null, null),
@@ -106,13 +107,18 @@ public final class SetVarAction implements ActionType<SetVarAction.Params> {
         return Threading.ANY;
     }
 
-    /** Player and item variables use the player's region; server mutations are atomic in the shared store. */
+    /** Player and item variables use the player's region; server and keyed mutations are atomic in a shared store. */
     @Override
     public Threading threading(Params params) {
         if (params.target() instanceof PersistentTarget persistent) {
-            return persistent.declaration().scope() != VariableScope.SERVER ? Threading.PLAYER_REGION : Threading.ANY;
+            return shared(persistent.declaration()) ? Threading.ANY : Threading.PLAYER_REGION;
         }
         return Threading.ANY;
+    }
+
+    /** A variable held by a store every thread may mutate atomically: the server's, or a key's (logic.md §38). */
+    private static boolean shared(VariableDeclaration declaration) {
+        return declaration.scope() == VariableScope.SERVER || declaration.scope() == VariableScope.KEYED;
     }
 
     @Override
@@ -133,8 +139,9 @@ public final class SetVarAction implements ActionType<SetVarAction.Params> {
         }
         VariableOp op = legacy ? VariableOp.SET : opOf(params);
         Target target = targetOf(ref, params.environment());
-        if (target instanceof PersistentTarget persistent && persistent.declaration().scope() == VariableScope.ITEM) {
-            params.requireRoot("item", "set_var writes the item variable " + persistent.declaration().id());
+        if (target instanceof PersistentTarget persistent) {
+            DeclaredAccess.requireHolder(persistent.declaration(), params, "set_var writes the "
+                    + persistent.declaration().scope().id() + " variable " + persistent.declaration().id());
         }
         Value value = valueOf(params, op, target);
         return new Params(target, op, value);
@@ -152,9 +159,8 @@ public final class SetVarAction implements ActionType<SetVarAction.Params> {
     public CompletionStage<ActionOutcome> executeResumable(Params params, LogicContext context, ReadExecutor reads) {
         Threading owner = params.target() instanceof PersistentTarget ? threading(params) : Threading.PLAYER_REGION;
         return operandResumable(params, context, reads).thenCompose(value -> reads.on(owner, () -> {
-            if (params.target() instanceof PersistentTarget persistent
-                    && persistent.declaration().scope() == VariableScope.SERVER) {
-                return mutateServer(persistent.declaration(), params.op(), value, context.variables());
+            if (params.target() instanceof PersistentTarget persistent && shared(persistent.declaration())) {
+                return mutateShared(persistent.declaration(), params.op(), value, context);
             }
             var prepared = prepare(params, context);
             if (prepared.failure() != null) {
@@ -319,8 +325,8 @@ public final class SetVarAction implements ActionType<SetVarAction.Params> {
 
     private static ActionOutcome writePersistent(VariableDeclaration declaration, Params params, LogicContext context) {
         VariableBinding binding = context.variables();
-        if (declaration.scope() == VariableScope.SERVER) {
-            return mutateServer(declaration, params.op(), operand(params, context), binding);
+        if (shared(declaration)) {
+            return mutateShared(declaration, params.op(), operand(params, context), context);
         }
         // only the arithmetic and toggle read the current value; a set replaces it
         boolean needsCurrent = params.op() == VariableOp.ADD || params.op() == VariableOp.SUBTRACT
@@ -346,9 +352,24 @@ public final class SetVarAction implements ActionType<SetVarAction.Params> {
         };
     }
 
-    private static ActionOutcome mutateServer(
-            VariableDeclaration declaration, VariableOp op, Object value, VariableBinding binding) {
-        var result = binding.mutate(declaration, op, value);
+    /**
+     * A server or keyed write: one atomic mutation in the shared store. A keyed variable's key is rendered here, in the
+     * writing run, so the value lands under the key this run names.
+     */
+    private static ActionOutcome mutateShared(
+            VariableDeclaration declaration, VariableOp op, Object value, LogicContext context) {
+        VariableBinding binding = context.variables();
+        VariableOps.Outcome result;
+        if (declaration.scope() == VariableScope.KEYED) {
+            var key = DeclaredAccess.key(declaration, context);
+            if (key.isEmpty()) {
+                return ActionOutcome.failed(declaration.id() + ": its key '" + declaration.keyed().key()
+                        + "' renders to nothing in this run, so it names no value");
+            }
+            result = binding.mutate(declaration, key.get(), op, value);
+        } else {
+            result = binding.mutate(declaration, op, value);
+        }
         return result.ok() ? ActionOutcome.OK : ActionOutcome.failed(declaration.id() + ": " + result.reason());
     }
 

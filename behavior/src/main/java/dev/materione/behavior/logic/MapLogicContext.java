@@ -22,8 +22,9 @@ import java.util.function.UnaryOperator;
  * <p>Reading {@code vars} follows the scopes of logic.md §3.3: a bare {@code vars.x} and
  * {@code vars.local.x} are the run's locals,
  * and {@code vars.player.<pack>.<key>} / {@code vars.server.<pack>.<key>} / {@code vars.item.<pack>.<key>} (held by
- * the item stack the run is about, logic.md §38) and {@code vars.session.<pack>.<key>} (held by the open view,
- * views.md §3.4) are declared variables. A declared variable that was never written reads as its default; an undeclared one
+ * the item stack the run is about, logic.md §38), {@code vars.session.<pack>.<key>} (held by the open view,
+ * views.md §3.4) and {@code vars.keyed.<pack>.<key>} (under the key the declaration renders in this run, logic.md §38)
+ * are declared variables. A declared variable that was never written reads as its default; an undeclared one
  * reads as absent.
  *
  * <p>One instance belongs to one run and is not thread-safe (see {@link LogicContext}). The root
@@ -132,6 +133,7 @@ public final class MapLogicContext implements LogicContext, EvaluationAware {
             case "player" -> persistent(VariableScope.PLAYER, rest);
             case "server" -> persistent(VariableScope.SERVER, rest);
             case "item" -> persistent(VariableScope.ITEM, rest);
+            case "keyed" -> keyed(rest);
             default -> walk(root, path);
         };
     }
@@ -139,21 +141,39 @@ public final class MapLogicContext implements LogicContext, EvaluationAware {
 
     /** {@code <pack>.<key>} under a persistent scope: the stored value, or the declared default. */
     private Object persistent(VariableScope scope, List<String> rest) {
-        if (rest.size() != 2) {
+        Optional<VariableDeclaration> declaration = declared(scope, rest);
+        if (declaration.isEmpty()) {
             return null;
+        }
+        return variables.stored(declaration.get()).orElse(declaration.get().defaultValue());
+    }
+
+    /**
+     * {@code <pack>.<name>} of a keyed variable (logic.md §38): the value under the key its declaration renders in this
+     * run, or the declared default when nothing is stored, it expired, or the key renders to nothing.
+     */
+    private Object keyed(List<String> rest) {
+        Optional<VariableDeclaration> declaration = declared(VariableScope.KEYED, rest);
+        if (declaration.isEmpty()) {
+            return null;
+        }
+        VariableDeclaration declared = declaration.get();
+        return VariableKeys.render(declared, this)
+                .flatMap(key -> variables.stored(declared, key))
+                .orElse(declared.defaultValue());
+    }
+
+    private Optional<VariableDeclaration> declared(VariableScope scope, List<String> rest) {
+        if (rest.size() != 2) {
+            return Optional.empty();
         }
         NamespacedId id;
         try {
             id = NamespacedId.of(rest.get(0), rest.get(1));
         } catch (IllegalArgumentException malformed) {
-            return null;
+            return Optional.empty();
         }
-        Optional<VariableDeclaration> declaration = variables.declaration(id)
-                .filter(found -> found.scope() == scope);
-        if (declaration.isEmpty()) {
-            return null;
-        }
-        return variables.stored(declaration.get()).orElse(declaration.get().defaultValue());
+        return variables.declaration(id).filter(found -> found.scope() == scope);
     }
 
     private static Object walk(Object start, List<String> segments) {

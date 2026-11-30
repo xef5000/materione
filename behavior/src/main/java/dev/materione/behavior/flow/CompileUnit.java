@@ -5,6 +5,7 @@ import dev.materione.api.diagnostics.DiagnosticCodes;
 import dev.materione.api.diagnostics.Severity;
 import dev.materione.behavior.expr.ExprNode;
 import dev.materione.behavior.expr.ExprRoots;
+import dev.materione.behavior.logic.VariableKeys;
 import dev.materione.behavior.expr.Expression;
 import dev.materione.behavior.expr.ExpressionParser;
 import dev.materione.behavior.interp.Template;
@@ -78,7 +79,7 @@ final class CompileUnit {
         }
         var found = new LinkedHashSet<String>();
         for (Expression expression : Template.compile(source, context.lookup.functions()).expressions()) {
-            ExprRoots.collect(expression.tree(), found);
+            ExprRoots.collect(expression.tree(), found, keyRoots());
         }
         warnUnknown(found, path);
     }
@@ -89,7 +90,7 @@ final class CompileUnit {
             return;
         }
         var found = new LinkedHashSet<String>();
-        ExprRoots.collect(ExpressionParser.parse(source, context.lookup.functions()).tree(), found);
+        ExprRoots.collect(ExpressionParser.parse(source, context.lookup.functions()).tree(), found, keyRoots());
         warnUnknown(found, path);
     }
 
@@ -99,7 +100,7 @@ final class CompileUnit {
             return;
         }
         var found = new LinkedHashSet<String>();
-        ExprRoots.collect(tree, found);
+        ExprRoots.collect(tree, found, keyRoots());
         warnUnknown(found, path);
     }
 
@@ -118,9 +119,14 @@ final class CompileUnit {
                 problem(DiagnosticCodes.FLOW_UNKNOWN_CONTEXT_ROOT, Severity.WARN, path,
                         "'" + root + "' is not a variable " + rootsOrigin + ": " + need.getValue(),
                         "known roots: " + String.join(", ", new TreeSet<>(roots))
-                                + "; the step cannot name an item stack here and fails when it runs");
+                                + "; the step cannot name what it needs here and fails when it runs");
             }
         }
+    }
+
+    /** The roots each keyed variable's key reads, so a keyed read is checked for what its key needs (logic.md §38). */
+    private ExprRoots.KeyRoots keyRoots() {
+        return VariableKeys.rootsOf(context.lookup::variable);
     }
 
     private void warnUnknown(Set<String> found, StepPath path) {
