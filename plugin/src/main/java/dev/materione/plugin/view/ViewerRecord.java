@@ -22,7 +22,8 @@ import java.util.concurrent.atomic.AtomicReference;
  *
  * <ul>
  *   <li><b>Binding</b>, fixed at open: the kind, the definition and the arguments (typed for rules as
- *       {@code view.args.*}). Later the subject stack and the key (rows V3, V5).
+ *       {@code view.args.*}), the subject stack of an item run (row V3) and the key (row V5, {@code view.key}): a view
+ *       opened with a key reads and writes every keyed variable under it (views.md §6.2).
  *   <li><b>Viewer-local state</b>: the {@link #payload() payload}, the window showing the record and whether a prompt
  *       holds it. Never read by a rule outside the viewer's own runs.
  *   <li><b>Session values</b> ({@code vars.session.*}): per view instance, kept by {@code view.back}. They live in the
@@ -56,6 +57,8 @@ public final class ViewerRecord implements ViewDirty {
     private final NamespacedId definition;
     private final Map<String, String> args;
     private final StackRef stack;
+    private final String key;
+    private final RenderedKeys renderedKeys = new RenderedKeys();
     private volatile Map<String, Object> typedArgs;
     private final UUID instance = UUID.randomUUID();
     private volatile SessionVariableStore sessions;
@@ -99,12 +102,25 @@ public final class ViewerRecord implements ViewDirty {
     public ViewerRecord(
             UUID player, String playerName, String kind, NamespacedId definition, Map<String, String> args,
             StackRef stack, ViewerPayload payload) {
+        this(player, playerName, kind, definition, args, stack, null, payload);
+    }
+
+    /**
+     * A record about to open under a subject stack and a key.
+     *
+     * @param stack the item stack the opening run was about, or null for an open with no subject
+     * @param key the key the view was opened with (views.md §6.2), or null (or empty) for none
+     */
+    public ViewerRecord(
+            UUID player, String playerName, String kind, NamespacedId definition, Map<String, String> args,
+            StackRef stack, String key, ViewerPayload payload) {
         this.player = Objects.requireNonNull(player, "player");
         this.playerName = Objects.requireNonNull(playerName, "playerName");
         this.kind = Objects.requireNonNull(kind, "kind");
         this.definition = Objects.requireNonNull(definition, "definition");
         this.args = Collections.unmodifiableMap(new LinkedHashMap<>(Objects.requireNonNull(args, "args")));
         this.stack = stack;
+        this.key = key == null || key.isEmpty() ? null : key;
         this.payload = Objects.requireNonNull(payload, "payload");
         payload.boundTo(this);
     }
@@ -152,6 +168,27 @@ public final class ViewerRecord implements ViewDirty {
     /** The subject stack this view was opened about, if any. */
     public Optional<StackRef> stack() {
         return Optional.ofNullable(stack);
+    }
+
+    /** The key this view was opened with ({@code view.key}), if any: every keyed variable it reads is that key's. */
+    public Optional<String> key() {
+        return Optional.ofNullable(key);
+    }
+
+    /**
+     * The keys this view's last render resolved for its keyed variables, when it was opened without a key: what a write
+     * to a keyed variable is matched against (views.md §5.3).
+     */
+    public RenderedKeys renderedKeys() {
+        return renderedKeys;
+    }
+
+    /**
+     * Whether a write to a keyed variable under {@code written} reaches this view: its binding key, or one its last
+     * render resolved when it has none.
+     */
+    public boolean showsKey(String written) {
+        return key != null ? key.equals(written) : renderedKeys.matches(written);
     }
 
     /**
@@ -245,7 +282,7 @@ public final class ViewerRecord implements ViewDirty {
     /** What {@code view.back} needs to bring this record's view back as it was. */
     public Snapshot snapshot() {
         SessionVariableStore store = sessions;
-        return new Snapshot(kind, definition, args, stack,
+        return new Snapshot(kind, definition, args, stack, key,
                 store == null ? Map.of() : store.values(instance), payload.snapshot());
     }
 
@@ -300,11 +337,12 @@ public final class ViewerRecord implements ViewDirty {
      * @param definition the view definition
      * @param args the arguments it opened with
      * @param stack the subject stack of the binding, when the view was opened by an item run
+     * @param key the key of the binding, when the view was opened with one
      * @param vars the session values, by declared variable
      * @param state the kind's {@link ViewerPayload#snapshot()}
      */
     public record Snapshot(
-            String kind, NamespacedId definition, Map<String, String> args, StackRef stack,
+            String kind, NamespacedId definition, Map<String, String> args, StackRef stack, String key,
             Map<NamespacedId, Object> vars, Map<String, Object> state) {
 
         public Snapshot {

@@ -37,17 +37,19 @@ public final class ParamReader {
     private final CompileEnvironment environment;
     private final Set<String> expressionKeys = new java.util.LinkedHashSet<>();
     private final Map<String, String> requiredRoots;
+    private final Map<String, String> requiredKeyRoots;
 
     private ParamReader(Map<String, Object> params, ExpressionCompiler compiler, CompileEnvironment environment) {
-        this(params, compiler, environment, new java.util.LinkedHashMap<>());
+        this(params, compiler, environment, new java.util.LinkedHashMap<>(), new java.util.LinkedHashMap<>());
     }
 
     private ParamReader(Map<String, Object> params, ExpressionCompiler compiler, CompileEnvironment environment,
-                        Map<String, String> requiredRoots) {
+                        Map<String, String> requiredRoots, Map<String, String> requiredKeyRoots) {
         this.params = params;
         this.compiler = compiler;
         this.environment = environment;
         this.requiredRoots = requiredRoots;
+        this.requiredKeyRoots = requiredKeyRoots;
     }
 
     /**
@@ -245,6 +247,23 @@ public final class ParamReader {
         return Collections.unmodifiableMap(requiredRoots);
     }
 
+    /**
+     * Declares a root that the key of a keyed variable this step names reads ({@code args} for a key
+     * {@code ${args.trade}}, logic.md §38). It is checked like {@link #requireRoot}, except where the step runs in a view:
+     * a view opened with a key names every keyed value by that key, so there the key's own roots are not needed
+     * (views.md §6.2).
+     *
+     * @param reason what needs the root, for the message
+     */
+    public void requireKeyRoot(String root, String reason) {
+        requiredKeyRoots.putIfAbsent(Objects.requireNonNull(root, "root"), reason == null ? "" : reason);
+    }
+
+    /** The roots this step declared with {@link #requireKeyRoot}, each with its reason, in declaration order. */
+    public Map<String, String> requiredKeyRoots() {
+        return Collections.unmodifiableMap(requiredKeyRoots);
+    }
+
     // --- collections ------------------------------------------------------------
 
     /** A list of non-blank strings; empty when absent. */
@@ -283,7 +302,7 @@ public final class ParamReader {
             throw missing(key);
         }
         if (params.get(key) instanceof Map<?, ?> map) {
-            return new ParamReader(stringKeys(map), compiler, environment, requiredRoots);
+            return new ParamReader(stringKeys(map), compiler, environment, requiredRoots, requiredKeyRoots);
         }
         throw new IllegalArgumentException(key + " must be a mapping");
     }
@@ -301,7 +320,7 @@ public final class ParamReader {
             if (!(entry instanceof Map<?, ?> map)) {
                 throw new IllegalArgumentException(key + " must contain mappings");
             }
-            result.add(new ParamReader(stringKeys(map), compiler, environment, requiredRoots));
+            result.add(new ParamReader(stringKeys(map), compiler, environment, requiredRoots, requiredKeyRoots));
         }
         return List.copyOf(result);
     }

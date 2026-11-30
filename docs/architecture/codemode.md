@@ -1339,39 +1339,44 @@ What happens:
 The same feature as an agent working from raw YAML would have written ~100 lines of text across four files, found out about a
 mistyped action id from a server diagnostic after a round trip, and had no revision guard on any of them.
 
-### 9.2 `/trade`: the custody step is typed; state and views remain type errors
+### 9.2 `/trade`: every need is a primitive, and the program passes
 
-D12's benchmark: build `/trade <player>` from content alone. Written as the agent would, against today's surface
-([`primitives.md`](primitives.md) §3 lists what is missing):
+D12's benchmark: build `/trade <player>` from content alone. When this section was written the agent's program met five type errors,
+one per missing need of [`primitives.md`](primitives.md) §3:
 
 ```ts
-const rpg = m.pack("rpg");
-
 rpg.commands.create("trade", { args: { other: "player" }, permission: "rpg.trade" });
 //  ^^^^^^^^ error TS2339: Property 'commands' does not exist on type 'PackWriter'.
-
 const offers = rpg.state.keyed("trade", { key: m.expr`${m.arg("other")}`, ttl: "60s" });
 //                  ^^^^^ error TS2339: Property 'state' does not exist on type 'PackWriter'.
-
 rpg.guis.get("trade").views.forEachViewer(offers, (v) => /* ... */ );
 //                    ^^^^^ error TS2339: Property 'views' does not exist on type 'GuiWriter'.
-
-m.actions.message({ text: "Trade request sent", target: { arg: "other" } });
-//   passes since #331 (logic.md §39): `target` is on every action whose description says `targetable`
-
-m.actions.custodyTransfer({
-  source: { slot: 0 },
-  destination: { holder: { kind: "player", player: "${args.other}" }, slot: 0 },
-  await: "saved",
-});
-// passes since #334: one joint decision, generated from ActionType self-description
 ```
 
-Each remaining error is a row of the audit table (keyed state and views: two of the nine
-needs; target addressing shipped with #331 and commands as content with #330, whose `p.commands.create("trade", { names: ["trade"], args: [{ name: "other", type: "player" }], do: [...] })` now type-checks), reported by the checker without a server round trip, and each says what the agent must **not** do:
-fake it with a global variable and a session map. The agent's reply to the owner is the gap list, with what it *can* build today
-(the request flow without the shared window, say) offered as a separate proposal. When the primitives land, the **same program
-text** type-checks and the benchmark task passes with no engine feature named "trade". That is D12's test, run automatically.
+Each error was a row of the audit table, and each said what the agent must **not** do: fake it with a global variable and a session
+map. Each closed as a general primitive, and the SDK picked each up from the registry with no SDK code (§3.5): commands as content
+(#330), target addressing (#331), keyed state with a TTL (#333 step 2, #499), custody transfer between holders (#334), and a view
+opened for another player under a key (#335 rows V4 and V5, [`views.md`](views.md) §19). The passing program
+(`fixtures/codemode/corpus/t02-trade.ts`) needs no `forEachViewer`: it opens one GUI for both players with the trade's key, and
+freshness follows state.
+
+```ts
+const request = p.variables.create("trade_request", { scope: "keyed", key: "${player.name}", type: "string", ttl: "30s" });
+m.actions.setVar({ var: request, value: "${args.target}" });                       // /trade <target>: the request
+m.actions.message({ text: "<gold>${player.name} wants to trade.", target: { arg: "target" } });
+m.steps.require([                                                                   // /tradeaccept <from>: one window, two viewers
+  m.actions.viewOpen({ view: trade, key: "${args.from}", args: { with: "${args.from}" } }),
+  m.actions.viewOpen({ view: trade, key: "${args.from}", args: { with: "${player.name}" }, target: { arg: "from" } }),
+], { else: [m.actions.message("<red>No trade request from ${args.from}.")] });
+m.actions.custodyTransfer({                                                         // both confirmed: one joint decision
+  source: { slot: 0 },
+  destination: { holder: { kind: "player", player: "${view.args.with}" }, slot: 0 },
+  await: "saved",
+});
+```
+
+The benchmark task passes: the program type-checks, stages its operations, and the real server's dry run accepts them
+([`agent-benchmark.md`](agent-benchmark.md), T02). No engine feature is named "trade". That is D12's test, run automatically.
 
 ---
 

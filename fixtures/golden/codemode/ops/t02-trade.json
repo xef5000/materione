@@ -1,0 +1,420 @@
+{
+  "task": "T02",
+  "registry": "plugin-current",
+  "ok": true,
+  "pack": "bench",
+  "summary": "Adds /trade and /tradeaccept: a request that expires after 30 s, one trade window for both players, and a swap.",
+  "operations": [
+    {
+      "kind": "create",
+      "type": "variables",
+      "id": "trade_request",
+      "edits": [
+        {
+          "field": [
+            "trade_request",
+            "scope"
+          ],
+          "value": "keyed"
+        },
+        {
+          "field": [
+            "trade_request",
+            "key"
+          ],
+          "value": "${player.name}"
+        },
+        {
+          "field": [
+            "trade_request",
+            "type"
+          ],
+          "value": "string"
+        },
+        {
+          "field": [
+            "trade_request",
+            "ttl"
+          ],
+          "value": "30s"
+        }
+      ]
+    },
+    {
+      "kind": "create",
+      "type": "variables",
+      "id": "trade_asker_ready",
+      "edits": [
+        {
+          "field": [
+            "trade_asker_ready",
+            "scope"
+          ],
+          "value": "keyed"
+        },
+        {
+          "field": [
+            "trade_asker_ready",
+            "key"
+          ],
+          "value": "${player.name}"
+        },
+        {
+          "field": [
+            "trade_asker_ready",
+            "type"
+          ],
+          "value": "boolean"
+        },
+        {
+          "field": [
+            "trade_asker_ready",
+            "default"
+          ],
+          "value": false
+        },
+        {
+          "field": [
+            "trade_asker_ready",
+            "ttl"
+          ],
+          "value": "5m"
+        }
+      ]
+    },
+    {
+      "kind": "create",
+      "type": "variables",
+      "id": "trade_asked_ready",
+      "edits": [
+        {
+          "field": [
+            "trade_asked_ready",
+            "scope"
+          ],
+          "value": "keyed"
+        },
+        {
+          "field": [
+            "trade_asked_ready",
+            "key"
+          ],
+          "value": "${player.name}"
+        },
+        {
+          "field": [
+            "trade_asked_ready",
+            "type"
+          ],
+          "value": "boolean"
+        },
+        {
+          "field": [
+            "trade_asked_ready",
+            "default"
+          ],
+          "value": false
+        },
+        {
+          "field": [
+            "trade_asked_ready",
+            "ttl"
+          ],
+          "value": "5m"
+        }
+      ]
+    },
+    {
+      "kind": "create",
+      "type": "guis",
+      "id": "trade",
+      "edits": [
+        {
+          "field": [
+            "trade",
+            "container"
+          ],
+          "value": "chest_6"
+        },
+        {
+          "field": [
+            "trade",
+            "title"
+          ],
+          "value": "Trade"
+        },
+        {
+          "field": [
+            "trade",
+            "open"
+          ],
+          "value": {
+            "requirement": "${view.key == player.name || vars.keyed.bench.trade_request == player.name}",
+            "deny": [
+              {
+                "message": "<red>That trade request has expired."
+              }
+            ]
+          }
+        },
+        {
+          "field": [
+            "trade",
+            "layers"
+          ],
+          "value": [
+            {
+              "type": "materione:slots",
+              "id": "offer",
+              "region": "container",
+              "input": true,
+              "durable": "required"
+            },
+            {
+              "type": "materione:item",
+              "id": "asker_ready",
+              "slot": 45,
+              "item": "minecraft:lime_dye",
+              "name": "<green>${view.key} (who asked) confirmed",
+              "visible_if": "vars.keyed.bench.trade_asker_ready == true"
+            },
+            {
+              "type": "materione:item",
+              "id": "asked_ready",
+              "slot": 53,
+              "item": "minecraft:lime_dye",
+              "name": "<green>The player asked confirmed",
+              "visible_if": "vars.keyed.bench.trade_asked_ready == true"
+            },
+            {
+              "type": "materione:item",
+              "id": "confirm",
+              "slot": 49,
+              "item": "minecraft:emerald",
+              "name": "<green>Confirm"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "logicEdit",
+      "path": "guis/trade.yml",
+      "edits": [
+        {
+          "op": "addRule",
+          "index": 0,
+          "rule": {
+            "on": "gui.click",
+            "layer": "confirm",
+            "do": [
+              {
+                "if": "${view.key == player.name}",
+                "then": [
+                  {
+                    "set_var": {
+                      "var": "bench:trade_asker_ready",
+                      "value": "${true}"
+                    }
+                  }
+                ],
+                "else": [
+                  {
+                    "set_var": {
+                      "var": "bench:trade_asked_ready",
+                      "value": "${true}"
+                    }
+                  }
+                ]
+              },
+              {
+                "if": "${vars.keyed.bench.trade_asker_ready && vars.keyed.bench.trade_asked_ready}",
+                "then": [
+                  {
+                    "custody.transfer": {
+                      "source": {
+                        "slot": 0
+                      },
+                      "destination": {
+                        "holder": {
+                          "kind": "player",
+                          "player": "${view.args.with}"
+                        },
+                        "slot": 0
+                      },
+                      "await": "saved"
+                    }
+                  },
+                  {
+                    "view.close": {
+                      "target": {
+                        "player": "${view.args.with}"
+                      }
+                    }
+                  },
+                  "view.close"
+                ]
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "kind": "create",
+      "type": "commands",
+      "id": "trade",
+      "edits": [
+        {
+          "field": [
+            "trade",
+            "names"
+          ],
+          "value": [
+            "trade"
+          ]
+        },
+        {
+          "field": [
+            "trade",
+            "args"
+          ],
+          "value": [
+            {
+              "name": "target",
+              "type": "player"
+            }
+          ]
+        },
+        {
+          "field": [
+            "trade",
+            "do"
+          ],
+          "value": [
+            {
+              "set_var": {
+                "var": "bench:trade_request",
+                "value": "${args.target}"
+              }
+            },
+            {
+              "message": {
+                "text": "<gold>${player.name} wants to trade. /tradeaccept ${player.name}",
+                "target": {
+                  "arg": "target"
+                }
+              }
+            },
+            {
+              "message": "<gold>Trade request sent."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "create",
+      "type": "commands",
+      "id": "tradeaccept",
+      "edits": [
+        {
+          "field": [
+            "tradeaccept",
+            "names"
+          ],
+          "value": [
+            "tradeaccept"
+          ]
+        },
+        {
+          "field": [
+            "tradeaccept",
+            "args"
+          ],
+          "value": [
+            {
+              "name": "from",
+              "type": "player"
+            }
+          ]
+        },
+        {
+          "field": [
+            "tradeaccept",
+            "do"
+          ],
+          "value": [
+            {
+              "require": [
+                {
+                  "view.open": {
+                    "view": "bench:trade",
+                    "key": "${args.from}",
+                    "args": {
+                      "with": "${args.from}"
+                    }
+                  }
+                },
+                {
+                  "view.open": {
+                    "view": "bench:trade",
+                    "key": "${args.from}",
+                    "args": {
+                      "with": "${player.name}"
+                    },
+                    "target": {
+                      "arg": "from"
+                    }
+                  }
+                }
+              ],
+              "else": [
+                {
+                  "message": "<red>No trade request from ${args.from}."
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "sources": [
+    {
+      "line": 8,
+      "column": 29
+    },
+    {
+      "line": 15,
+      "column": 32
+    },
+    {
+      "line": 22,
+      "column": 32
+    },
+    {
+      "line": 33,
+      "column": 22
+    },
+    {
+      "line": 62,
+      "column": 13
+    },
+    {
+      "line": 83,
+      "column": 12
+    },
+    {
+      "line": 95,
+      "column": 12
+    }
+  ],
+  "diagnostics": [],
+  "stats": {
+    "reads": 0,
+    "readBytes": 0,
+    "staged": 7,
+    "documents": 6
+  }
+}

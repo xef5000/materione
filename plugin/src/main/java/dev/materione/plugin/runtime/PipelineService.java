@@ -676,12 +676,16 @@ public final class PipelineService {
                 guiModels, builder::findItem, RuntimeGuis::vanillaMaterial, diagnostics::publish, logicLookup(),
                 declaredItems::contains);
         builder.view(RuntimeGuis.KEY, liveGuis);
-        // what the views read, for the write observer (views.md section 5.2); one entry per view kind
-        builder.view(dev.materione.plugin.view.ReadsIndex.KEY, dev.materione.plugin.view.ReadsIndex.of(
-                dev.materione.plugin.gui.GuiReads.of(liveGuis, logicLookup(), id -> {
-                    var model = guiModels.get(id);
-                    return model == null || model.rerender() != dev.materione.api.content.ViewFacet.RerenderPolicy.OFF;
-                })));
+        // what the views read, for the write observer (views.md section 5.2); one entry per view kind. A GUI that says
+        // rerender: off is not in the index, but whether it reads a keyed variable still matters to a key binding
+        var guiReads = dev.materione.plugin.gui.GuiReads.of(liveGuis, logicLookup());
+        var rerendering = new java.util.LinkedHashMap<>(guiReads);
+        rerendering.keySet().removeIf(view -> {
+            var model = guiModels.get(view.definition());
+            return model != null && model.rerender() == dev.materione.api.content.ViewFacet.RerenderPolicy.OFF;
+        });
+        builder.view(dev.materione.plugin.view.ReadsIndex.KEY,
+                dev.materione.plugin.view.ReadsIndex.of(rerendering, guiReads));
         return builder.build();
     }
 

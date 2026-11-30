@@ -149,15 +149,16 @@ public final class Scaffolds {
 
     /**
      * The first variable of a pack's {@code variables/} file (logic.md section 3.2, 31): a player number that starts
-     * at zero. The studio's "declare variable" shortcut creates the file with this and then sets the author's scope,
-     * type, default and description through the ordinary field edits.
+     * at zero. The studio's "declare variable" shortcut and a code-mode create start from this and then set the author's
+     * scope, type, default and description through the ordinary field edits. It writes no {@code default:}: an omitted
+     * default is the type's own (0, empty text or false), so a create that changes the type and sets no default declares
+     * a valid variable instead of keeping a 0 that a string or a boolean refuses.
      */
     private static String variable(String id) {
         return "# " + id + " — created by the Materione editor\n"
                 + id + ":\n"
-                + "  scope: player # player | server\n"
-                + "  type: number # number | string | boolean\n"
-                + "  default: 0\n";
+                + "  scope: player # player | server | item | session | keyed\n"
+                + "  type: number # number | string | boolean\n";
     }
 
     /**

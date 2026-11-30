@@ -63,11 +63,17 @@ class KeyedVarsPipelineTest {
 
     private List<ContentResource> fixturePack() throws IOException {
         var resources = new ArrayList<ContentResource>();
-        for (String variable : List.of("offer", "ready", "ledger")) {
+        for (String variable : List.of("offer", "ready", "ledger", "wallet")) {
             resources.add(file(PACK.resolve("variables/trade.yml"), "variable", variable));
         }
         for (String command : List.of("kvoffer", "kvshow", "kvready", "kvledger")) {
             resources.add(file(PACK.resolve("commands/trade.yml"), "command", command));
+        }
+        for (String command : List.of("kvtrade", "kvwatch", "kvwallet", "kvpoke")) {
+            resources.add(file(PACK.resolve("commands/views.yml"), "command", command));
+        }
+        for (String gui : List.of("trade", "wallet")) {
+            resources.add(file(PACK.resolve("guis/trade.yml"), "gui", gui));
         }
         return resources;
     }
@@ -83,7 +89,13 @@ class KeyedVarsPipelineTest {
         assertThat(offer.keyed()).isEqualTo(new VariableDeclaration.Keyed("${args.trade}", 60_000, false));
         assertThat(declared.find(NamespacedId.of("keyedvars", "ready")).orElseThrow().keyed().expires()).isFalse();
         assertThat(declared.find(NamespacedId.of("keyedvars", "ledger")).orElseThrow().keyed().durable()).isTrue();
-        assertThat(shadow.view(RuntimeCommands.KEY).all()).hasSize(4);
+        assertThat(shadow.view(RuntimeCommands.KEY).all()).hasSize(8);
+        // the views over that state (views.md section 6.2): their keyed reads and the trade's click rules need none of the
+        // key's roots, because a view names its keyed values by the key it is opened with
+        var reads = shadow.view(dev.materione.plugin.view.ReadsIndex.KEY);
+        assertThat(reads.readsKeyed(new dev.materione.plugin.view.ViewRef("gui", NamespacedId.of("keyedvars", "trade"))))
+                .isTrue();
+        assertThat(reads.readers(VariableScope.KEYED, NamespacedId.of("keyedvars", "wallet"))).hasSize(1);
     }
 
     @Test

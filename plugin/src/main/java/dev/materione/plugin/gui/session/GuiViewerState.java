@@ -53,7 +53,13 @@ public final class GuiViewerState implements ViewerPayload {
     /** A GUI record bound to the subject stack of the opening run. */
     public static ViewerRecord record(
             UUID player, String playerName, NamespacedId gui, Map<String, String> args, StackRef stack) {
-        return new ViewerRecord(player, playerName, KIND, gui, args, stack, new GuiViewerState());
+        return record(player, playerName, gui, args, stack, null);
+    }
+
+    /** A GUI record bound to the subject stack of the opening run and to the key it was opened with (views.md §6.2). */
+    public static ViewerRecord record(
+            UUID player, String playerName, NamespacedId gui, Map<String, String> args, StackRef stack, String key) {
+        return new ViewerRecord(player, playerName, KIND, gui, args, stack, key, new GuiViewerState());
     }
 
     /** The GUI state of a GUI's record. A record of another kind has none: asking is a programming error. */

@@ -8,6 +8,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 
 /**
  * Which definitions read which state-key family (views.md section 5.2): a declared variable and its scope, to the
@@ -20,7 +21,7 @@ public final class ReadsIndex {
     /** The view key under {@link dev.materione.core.runtime.RuntimeRegistries#view(Class)}. */
     public static final Class<ReadsIndex> KEY = ReadsIndex.class;
 
-    private static final ReadsIndex EMPTY = new ReadsIndex(Map.of());
+    private static final ReadsIndex EMPTY = new ReadsIndex(Map.of(), Set.of());
 
     /** One definition's read of a family, in one role. */
     public record Reader(ViewRef view, ReadRole role) {
@@ -32,9 +33,11 @@ public final class ReadsIndex {
     }
 
     private final Map<VariableScope, Map<NamespacedId, Reader[]>> byScope;
+    private final Set<ViewRef> readsKeyed;
 
-    private ReadsIndex(Map<VariableScope, Map<NamespacedId, Reader[]>> byScope) {
+    private ReadsIndex(Map<VariableScope, Map<NamespacedId, Reader[]>> byScope, Set<ViewRef> readsKeyed) {
         this.byScope = byScope;
+        this.readsKeyed = readsKeyed;
     }
 
     /** The index of a shadow with no readers. */
@@ -44,6 +47,21 @@ public final class ReadsIndex {
 
     /** Builds the index of {@code reads}, each definition by its kind and id. */
     public static ReadsIndex of(Map<ViewRef, ViewReads> reads) {
+        return of(reads, reads);
+    }
+
+    /**
+     * Builds the index of {@code reads}, and remembers which definitions of {@code all} read a {@code keyed} variable:
+     * {@code all} also holds the definitions a write does not re-render ({@code rerender: off}), which are not in the
+     * index but which a key binds all the same (views.md section 6.2).
+     */
+    public static ReadsIndex of(Map<ViewRef, ViewReads> reads, Map<ViewRef, ViewReads> all) {
+        var keyed = new java.util.HashSet<ViewRef>();
+        all.forEach((view, definition) -> {
+            if (definition.keys().keySet().stream().anyMatch(key -> key.scope() == VariableScope.KEYED)) {
+                keyed.add(view);
+            }
+        });
         var grouped = new EnumMap<VariableScope, Map<NamespacedId, List<Reader>>>(VariableScope.class);
         reads.forEach((view, definition) -> definition.keys().forEach((key, roles) -> {
             for (ReadRole role : roles) {
@@ -52,7 +70,7 @@ public final class ReadsIndex {
                         .add(new Reader(view, role));
             }
         }));
-        if (grouped.isEmpty()) {
+        if (grouped.isEmpty() && keyed.isEmpty()) {
             return EMPTY;
         }
         var built = new EnumMap<VariableScope, Map<NamespacedId, Reader[]>>(VariableScope.class);
@@ -61,7 +79,12 @@ public final class ReadsIndex {
             byId.forEach((id, readers) -> arrays.put(id, readers.toArray(new Reader[0])));
             built.put(scope, Map.copyOf(arrays));
         });
-        return new ReadsIndex(built);
+        return new ReadsIndex(built, Set.copyOf(keyed));
+    }
+
+    /** Whether {@code view} reads some {@code keyed} variable, whatever its rerender policy. */
+    public boolean readsKeyed(ViewRef view) {
+        return readsKeyed.contains(view);
     }
 
     /**

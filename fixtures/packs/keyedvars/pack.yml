@@ -1,8 +1,9 @@
 # The keyedvars fixture pack (#499, #333 step 2, logic.md section 38): variables held under a key the declaration renders in
 # the run that reads or writes them. Two players who name the same trade share its offer; another trade has its own. Every
 # command announces itself with a console line (`say MATERIONE-KEYEDVARS-...`, via run_command) for the headless harness and
-# a chat line for the QA catalog's real client. The plugin's own tests read the same files through KeyedVarsPipelineTest. No
-# other fixture suite loads this pack, so their pinned counts stay their own.
+# a chat line for the QA catalog's real client. Its GUIs (guis/trade.yml) are views over that state (views.md section 6.2): a
+# trade window opened with a key for two players, and a wallet window opened with none. The plugin's own tests read the same
+# files through KeyedVarsPipelineTest. No other fixture suite loads this pack, so their pinned counts stay their own.
 id: keyedvars
 version: 1.0.0
 schema_version: 1

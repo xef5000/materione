@@ -17,8 +17,8 @@ import java.util.function.Consumer;
  *
  * <p>Indexed by <b>player</b> (the record a player has per kind, the history, the view they had before) and by
  * <b>definition</b> (the records showing a definition, for a live reload and for a write that a view
- * reads). The index by <b>key</b> is reserved for row V5 ({@link #showingKey}): a key binding does not exist until
- * keyed state does (views.md §6.2).
+ * reads) and by <b>key</b> (the records opened with a key, {@link #showingKey}, for {@code view.refresh} by key;
+ * views.md §6.2).
  *
  * <p>One record per kind per player: vanilla shows one container and one dialog at a time, a platform fact
  * (views.md §3.8). A new record of a kind displaces that kind's previous one; a record of another kind coexists with
@@ -33,6 +33,7 @@ public final class ViewRegistry {
 
     private final ConcurrentHashMap<UUID, PlayerViews> players = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<ViewRef, Set<ViewerRecord>> byDefinition = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<String, Set<ViewerRecord>> byKey = new ConcurrentHashMap<>();
     private final SessionVariableStore sessions = new SessionVariableStore();
     private final ConcurrentHashMap<String, ConcurrentHashMap<UUID, ViewCandidate>> candidates = new ConcurrentHashMap<>();
     private volatile MutationGuard guard = MutationGuard.NONE;
@@ -220,13 +221,10 @@ public final class ViewRegistry {
         }
     }
 
-    /**
-     * The open records bound to {@code key}. Reserved for row V5 (views.md §6.2): there is no key binding until keyed
-     * state exists, so this answers empty for every key.
-     */
+    /** The open records opened with {@code key} (views.md §6.2), of every kind and definition, as a snapshot. */
     public List<ViewerRecord> showingKey(String key) {
-        Objects.requireNonNull(key, "key");
-        return List.of();
+        Set<ViewerRecord> bound = byKey.get(Objects.requireNonNull(key, "key"));
+        return bound == null ? List.of() : List.copyOf(bound);
     }
 
     /** Every open record of every kind, as a snapshot. */
@@ -271,6 +269,11 @@ public final class ViewRegistry {
             set.add(record);
             return set;
         });
+        record.key().ifPresent(key -> byKey.compute(key, (ignored, bound) -> {
+            Set<ViewerRecord> set = bound != null ? bound : ConcurrentHashMap.<ViewerRecord>newKeySet();
+            set.add(record);
+            return set;
+        }));
     }
 
     private void unindex(ViewerRecord record) {
@@ -278,6 +281,10 @@ public final class ViewRegistry {
             showing.remove(record);
             return showing.isEmpty() ? null : showing;
         });
+        record.key().ifPresent(key -> byKey.computeIfPresent(key, (ignored, bound) -> {
+            bound.remove(record);
+            return bound.isEmpty() ? null : bound;
+        }));
     }
 
     private static final class PlayerViews {

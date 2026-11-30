@@ -24,6 +24,43 @@ const COVERS = [
   'fixtures/packs/keyedvars/**',
 ];
 
+// The views over keyed state (views.md section 19, rows V4 and V5): the GUI kind's binding and the write observer.
+const VIEW_COVERS = [
+  ...COVERS,
+  'plugin/src/main/java/dev/materione/plugin/view/**',
+  'plugin/src/main/java/dev/materione/plugin/logic/action/view/**',
+  'plugin/src/main/java/dev/materione/plugin/gui/event/GuiContexts.java',
+  'plugin/src/main/java/dev/materione/plugin/gui/render/GuiRenderer.java',
+];
+
+/** The hover name of a slot of the client's open container, or 'empty'. */
+async function slotName(ctx, slot) {
+  return String(await ctx.exec(`def s = player.containerMenu.slots.get(${slot}).getItem()
+return s.isEmpty() ? 'empty' : s.getHoverName().getString()`));
+}
+
+/** Reads a slot until it shows `want` or the wait runs out; returns what it last read. */
+async function settledName(ctx, slot, want) {
+  let name = await slotName(ctx, slot);
+  for (let attempt = 0; attempt < 20 && name !== want; attempt++) {
+    await ctx.sleep(150);
+    name = await slotName(ctx, slot);
+  }
+  return name;
+}
+
+/** A real left click from the client on a slot of its open container. */
+function click(ctx, slot) {
+  return ctx.exec(`mc.gameMode.handleContainerInput(player.containerMenu.containerId, ${slot}, 0, net.minecraft.world.inventory.ContainerInput.PICKUP, player)
+return 'clicked'`);
+}
+
+async function closeWindow(ctx) {
+  try {
+    await ctx.exec('player.closeContainer(); return "closed"');
+  } catch { /* nothing open */ }
+}
+
 /** A trade id no earlier run used. */
 function freshTrade(label) {
   return `${label}${Date.now().toString(36)}`;
@@ -72,6 +109,43 @@ export default [
       await ctx.waitForChat(new RegExp(`CHECK trade ${k} offer 7 ready false`));
       const got = await ctx.rcon(`materione var get ${k} keyedvars:offer`);
       ctx.expect(got).toContain(`keyedvars:offer = 7 (key: ${k})`);
+    },
+  }),
+
+  test({
+    id: 'keyedvars.bound-window',
+    title: 'a window opened with a key reads the keyed values of that key (views.md section 19): /kvwatch <k> opens keyedvars:trade bound to k, and "materione var set <k> keyedvars:offer 7" shows "Offer 7" in slot 11 with no refresh; a write to another key leaves it at "Offer 7"; a click on "Add 5" (slot 15) writes under the key of the window, so slot 11 reads "Offer 12" and "materione var get <k> keyedvars:offer" answers 12; /kvwallet, opened with no key, shows the own wallet of its viewer ("Wallet <n>" in slot 13) after the console writes it under the key Probe',
+    mode: 'auto',
+    covers: [...VIEW_COVERS, 'harness/src/main/java/dev/materione/harness/KeyedViewsRunner.java'],
+    dependsOn: ['commands.give-basic'],
+    timeoutMs: 180_000,
+    steps: async (ctx) => {
+      try {
+        await ctx.reset();
+        const k = freshTrade('qv');
+        await typedChat(ctx, `kvwatch ${k}`, undefined, { waitForTree: true });
+        await ctx.waitForServerLog(new RegExp(`MATERIONE-KEYEDVIEWS-OPEN Probe key ${k}`));
+        await ctx.sleep(600);
+        ctx.expect(await slotName(ctx, 11)).toBe('empty');
+
+        ctx.expect(await ctx.rcon(`materione var set ${k} keyedvars:offer 7`)).toContain(`(key: ${k})`);
+        ctx.expect(await settledName(ctx, 11, 'Offer 7')).toBe('Offer 7');
+        await ctx.rcon(`materione var set ${k}x keyedvars:offer 9`);
+        await ctx.sleep(600);
+        ctx.expect(await slotName(ctx, 11)).toBe('Offer 7');
+
+        await click(ctx, 15);
+        ctx.expect(await settledName(ctx, 11, 'Offer 12')).toBe('Offer 12');
+        ctx.expect(await ctx.rcon(`materione var get ${k} keyedvars:offer`)).toContain('keyedvars:offer = 12');
+
+        const coins = 1 + (Date.now() % 50);
+        await typedChat(ctx, 'kvwallet');
+        await ctx.waitForServerLog(/MATERIONE-KEYEDVIEWS-WALLET Probe/);
+        await ctx.rcon(`materione var set Probe keyedvars:wallet ${coins}`);
+        ctx.expect(await settledName(ctx, 13, `Wallet ${coins}`)).toBe(`Wallet ${coins}`);
+      } finally {
+        await closeWindow(ctx);
+      }
     },
   }),
 ];

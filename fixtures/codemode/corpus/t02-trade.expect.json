@@ -5,15 +5,7 @@
   "area": "command, GUI, custody",
   "prompt": "Create /trade <player>: request, accept, shared two-player window, atomic swap, expiry.",
   "registry": "plugin-current",
-  "result": "fail",
-  "gaps": ["VIEW"],
-  "diagnostics": [
-    {
-      "code": 2353,
-      "line": 12,
-      "gap": "VIEW",
-      "messageContains": ["viewers", "GuiFields"],
-      "missingPrimitive": { "member": "viewers", "catalog": "GuiFields" }
-    }
-  ]
+  "result": "pass",
+  "gaps": [],
+  "diagnostics": []
 }

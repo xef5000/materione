@@ -124,9 +124,23 @@ final class CompileUnit {
         }
     }
 
-    /** The roots each keyed variable's key reads, so a keyed read is checked for what its key needs (logic.md §38). */
+    /**
+     * Checks the roots the key of a keyed variable needs ({@code ParamReader.requireKeyRoot}), as
+     * {@link #checkRequiredRoots} does, unless the step runs in a view: there a view opened with a key names every keyed
+     * value by that key, so the key's own roots are not read (views.md §6.2).
+     */
+    void checkRequiredKeyRoots(java.util.Map<String, String> required, StepPath path) {
+        if (!VariableKeys.inView(roots)) {
+            checkRequiredRoots(required, path);
+        }
+    }
+
+    /**
+     * The roots each keyed variable's key reads, so a keyed read is checked for what its key needs (logic.md §38); none
+     * in a view, whose binding key names the value (views.md §6.2).
+     */
     private ExprRoots.KeyRoots keyRoots() {
-        return VariableKeys.rootsOf(context.lookup::variable);
+        return VariableKeys.inView(roots) ? ExprRoots.KeyRoots.NONE : VariableKeys.rootsOf(context.lookup::variable);
     }
 
     private void warnUnknown(Set<String> found, StepPath path) {

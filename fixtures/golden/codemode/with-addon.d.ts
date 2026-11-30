@@ -2194,7 +2194,7 @@ interface GuiClickContext {
       readonly args: { readonly [name: string]: ContextValue<unknown> };
       /** The item the view was opened about; empty when the open had no subject stack. */
       readonly item: ContextValue<unknown>;
-      /** The key the view is bound to; empty until keyed state exists (views.md section 3.7) */
+      /** The key the view was opened with (view.open key:); every keyed variable the view reads and writes is that key's. Empty when it was opened with none (views.md section 6.2) */
       readonly key: ContextValue<string>;
       readonly page: { readonly [name: string]: ContextValue<unknown> };
     };
@@ -2261,7 +2261,7 @@ interface GuiClickInventoryContext {
       readonly args: { readonly [name: string]: ContextValue<unknown> };
       /** The item the view was opened about; empty when the open had no subject stack. */
       readonly item: ContextValue<unknown>;
-      /** The key the view is bound to; empty until keyed state exists (views.md section 3.7) */
+      /** The key the view was opened with (view.open key:); every keyed variable the view reads and writes is that key's. Empty when it was opened with none (views.md section 6.2) */
       readonly key: ContextValue<string>;
       readonly page: { readonly [name: string]: ContextValue<unknown> };
     };
@@ -2327,7 +2327,7 @@ interface GuiClickOutsideContext {
       readonly args: { readonly [name: string]: ContextValue<unknown> };
       /** The item the view was opened about; empty when the open had no subject stack. */
       readonly item: ContextValue<unknown>;
-      /** The key the view is bound to; empty until keyed state exists (views.md section 3.7) */
+      /** The key the view was opened with (view.open key:); every keyed variable the view reads and writes is that key's. Empty when it was opened with none (views.md section 6.2) */
       readonly key: ContextValue<string>;
       readonly page: { readonly [name: string]: ContextValue<unknown> };
     };
@@ -2387,7 +2387,7 @@ interface GuiCloseContext {
       readonly args: { readonly [name: string]: ContextValue<unknown> };
       /** The item the view was opened about; empty when the open had no subject stack. */
       readonly item: ContextValue<unknown>;
-      /** The key the view is bound to; empty until keyed state exists (views.md section 3.7) */
+      /** The key the view was opened with (view.open key:); every keyed variable the view reads and writes is that key's. Empty when it was opened with none (views.md section 6.2) */
       readonly key: ContextValue<string>;
       readonly page: { readonly [name: string]: ContextValue<unknown> };
     };
@@ -2440,7 +2440,7 @@ interface GuiOpenContext {
       readonly args: { readonly [name: string]: ContextValue<unknown> };
       /** The item the view was opened about; empty when the open had no subject stack. */
       readonly item: ContextValue<unknown>;
-      /** The key the view is bound to; empty until keyed state exists (views.md section 3.7) */
+      /** The key the view was opened with (view.open key:); every keyed variable the view reads and writes is that key's. Empty when it was opened with none (views.md section 6.2) */
       readonly key: ContextValue<string>;
       readonly page: { readonly [name: string]: ContextValue<unknown> };
     };
@@ -2489,7 +2489,7 @@ interface GuiOpeningContext {
       readonly args: { readonly [name: string]: ContextValue<unknown> };
       /** The item the view was opened about; empty when the open had no subject stack. */
       readonly item: ContextValue<unknown>;
-      /** The key the view is bound to; empty until keyed state exists (views.md section 3.7) */
+      /** The key the view was opened with (view.open key:); every keyed variable the view reads and writes is that key's. Empty when it was opened with none (views.md section 6.2) */
       readonly key: ContextValue<string>;
       readonly page: { readonly [name: string]: ContextValue<unknown> };
     };
@@ -2543,7 +2543,7 @@ interface GuiPageContext {
       readonly args: { readonly [name: string]: ContextValue<unknown> };
       /** The item the view was opened about; empty when the open had no subject stack. */
       readonly item: ContextValue<unknown>;
-      /** The key the view is bound to; empty until keyed state exists (views.md section 3.7) */
+      /** The key the view was opened with (view.open key:); every keyed variable the view reads and writes is that key's. Empty when it was opened with none (views.md section 6.2) */
       readonly key: ContextValue<string>;
       readonly page: { readonly [name: string]: ContextValue<unknown> };
     };
@@ -2603,7 +2603,7 @@ interface GuiSlotChangeContext {
       readonly args: { readonly [name: string]: ContextValue<unknown> };
       /** The item the view was opened about; empty when the open had no subject stack. */
       readonly item: ContextValue<unknown>;
-      /** The key the view is bound to; empty until keyed state exists (views.md section 3.7) */
+      /** The key the view was opened with (view.open key:); every keyed variable the view reads and writes is that key's. Empty when it was opened with none (views.md section 6.2) */
       readonly key: ContextValue<string>;
       readonly page: { readonly [name: string]: ContextValue<unknown> };
     };
@@ -2668,7 +2668,7 @@ interface GuiTickContext {
       readonly args: { readonly [name: string]: ContextValue<unknown> };
       /** The item the view was opened about; empty when the open had no subject stack. */
       readonly item: ContextValue<unknown>;
-      /** The key the view is bound to; empty until keyed state exists (views.md section 3.7) */
+      /** The key the view was opened with (view.open key:); every keyed variable the view reads and writes is that key's. Empty when it was opened with none (views.md section 6.2) */
       readonly key: ContextValue<string>;
       readonly page: { readonly [name: string]: ContextValue<unknown> };
     };
@@ -4437,6 +4437,11 @@ interface ViewCloseActionParams extends ActionOptions {
   view?: Ref<"gui">;
   /** The view kind (gui, dialog) when the id is shared by two kinds. */
   kind?: string;
+  /**
+   * Who or what the action acts on: self (the player the rule runs for), event.target (the entity the trigger carries), {arg: name}, {player: name}, or {nearby: {radius, type, limit}}.
+   * @defaultValue self
+   */
+  target?: JsonValue;
 }
 
 /** Parameters of `view.open`. */
@@ -4447,6 +4452,16 @@ interface ViewOpenActionParams extends ActionOptions {
   kind?: string;
   /** Arguments the view opens with, name to text; templates allowed. */
   args?: JsonValue;
+  /**
+   * Bind the view to this key: every keyed variable it reads and writes is this key's, so players who open it with the same key share them; templates allowed.
+   * Accepts an expression: `m.expr` or an `m.fn` result.
+   */
+  key?: string | Expr;
+  /**
+   * Who or what the action acts on: self (the player the rule runs for), event.target (the entity the trigger carries), {arg: name}, {player: name}, or {nearby: {radius, type, limit}}.
+   * @defaultValue self
+   */
+  target?: JsonValue;
 }
 
 /** Parameters of `view.refresh`. */
@@ -4455,13 +4470,18 @@ interface ViewRefreshActionParams extends ActionOptions {
   view?: Ref<"gui">;
   /** The view kind (gui, dialog) when the id is shared by two kinds. */
   kind?: string;
-  /** Refresh the viewers whose view reads this declared variable: player.<key>, server.<pack>.<key> or session.<key>. */
+  /** Refresh the viewers whose view reads this declared variable: player.<key>, server.<pack>.<key>, session.<key> or keyed.<key>. */
   var?: string | Ref<"variable">;
   /**
-   * With a player variable: whose viewers, a player name or UUID; the flow's own player when omitted.
+   * With a player variable: whose viewers, a player name or UUID; with a keyed variable: which key; the flow's own when omitted.
    * Accepts an expression: `m.expr` or an `m.fn` result.
    */
   holder?: string | Expr;
+  /**
+   * Refresh every viewer opened with this key, of any view.
+   * Accepts an expression: `m.expr` or an `m.fn` result.
+   */
+  key?: string | Expr;
 }
 
 interface ActionCatalog {
@@ -4731,22 +4751,22 @@ interface ActionCatalog {
    */
   viewBack(params?: ViewBackActionParams): ActionStep<"view.back">;
   /**
-   * Closes the view this flow belongs to, or the named view if it is the one the player has open.
-   * @since 1.0.0
+   * Closes the view this flow belongs to, or the named view if it is the one the player (or the player given as a target) has open.
+   * @since 1.1.0
    * @registeredBy materione
    * @category gui
    */
   viewClose(params?: ViewCloseActionParams | Ref<"gui">, options?: ActionOptions): ActionStep<"view.close">;
   /**
-   * Opens a view for the player, replacing the one they have of that kind; the old one goes on the view history.
-   * @since 1.0.0
+   * Opens a view for the player, or for the player given as a target, replacing the one they have of that kind; the old one goes on the view history.
+   * @since 1.1.0
    * @registeredBy materione
    * @category gui
    */
   viewOpen(params: ViewOpenActionParams | Ref<"gui">, options?: ActionOptions): ActionStep<"view.open">;
   /**
-   * Re-renders the viewers it selects: this flow's own view with no selector, every viewer of a view with view:, or the viewers whose view reads a variable with var:
-   * @since 1.0.0
+   * Re-renders the viewers it selects: this flow's own view with no selector, every viewer of a view with view:, the viewers whose view reads a variable with var:, or every viewer opened with a key with key:
+   * @since 1.1.0
    * @registeredBy materione
    * @category gui
    */

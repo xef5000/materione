@@ -35,7 +35,7 @@ public final class DeclaredAccess {
                             declaration.id() + " is keyed by '" + key + "': " + problem);
                 });
                 for (String root : VariableKeys.roots(key)) {
-                    params.requireRoot(root, what + ", whose key '" + key + "' reads " + root);
+                    params.requireKeyRoot(root, what + ", whose key '" + key + "' reads " + root);
                 }
             }
             default -> { }

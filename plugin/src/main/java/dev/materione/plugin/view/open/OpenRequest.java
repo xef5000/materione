@@ -17,10 +17,12 @@ import java.util.Objects;
  * @param args the arguments as given, name to text; the gate types them
  * @param cause how the open came about; decides whether the window being replaced goes on the view history
  * @param restore for {@link Cause#BACK}, the record to bring back (its session values and kind state)
+ * @param stack the subject stack the opening run was about, or null
+ * @param key the key the view is opened with (views.md §6.2), or null for none
  */
 public record OpenRequest(
         Viewer viewer, String kind, NamespacedId view, Map<String, String> args, Cause cause,
-        ViewerRecord.Snapshot restore, StackRef stack) {
+        ViewerRecord.Snapshot restore, StackRef stack, String key) {
 
     /** The kind the commands and the runtime API open: they are the GUI's ways in. */
     public static final String GUI = "gui";
@@ -41,6 +43,14 @@ public record OpenRequest(
         Objects.requireNonNull(view, "view");
         args = Map.copyOf(args);
         Objects.requireNonNull(cause, "cause");
+        key = key == null || key.isEmpty() ? null : key;
+    }
+
+    /** A request with no key. */
+    public OpenRequest(
+            Viewer viewer, String kind, NamespacedId view, Map<String, String> args, Cause cause,
+            ViewerRecord.Snapshot restore, StackRef stack) {
+        this(viewer, kind, view, args, cause, restore, stack, null);
     }
 
     /** A fresh open of a GUI (the command and the runtime API). */
@@ -66,9 +76,16 @@ public record OpenRequest(
         return new OpenRequest(viewer, kind, view, args, cause, null, stack);
     }
 
-    /** The open that brings a remembered record back, of whatever kind it was. */
+    /** A fresh open of any kind bound to the opening run's stack and to a key (views.md §6.2). */
+    public static OpenRequest of(
+            Viewer viewer, String kind, NamespacedId view, Map<String, String> args, Cause cause, StackRef stack,
+            String key) {
+        return new OpenRequest(viewer, kind, view, args, cause, null, stack, key);
+    }
+
+    /** The open that brings a remembered record back, of whatever kind it was, under the binding it had. */
     public static OpenRequest back(Viewer viewer, ViewerRecord.Snapshot snapshot) {
         return new OpenRequest(viewer, snapshot.kind(), snapshot.definition(), snapshot.args(), Cause.BACK, snapshot,
-                snapshot.stack());
+                snapshot.stack(), snapshot.key());
     }
 }

@@ -62,7 +62,7 @@
 | # | Task (the prompt, shortened) | Area | Verdict | Fails on |
 |---|---|---|---|---|
 | T01 | **Bloodfang sword** (#320): custom model, bleed on hit scaled by level, XP from kills to level 5, sneak-right-click GUI with a 500-coin upgrade, `rpg.weapons` only | weapon, progression, GUI | Pass (#327, #329, #331, #333) | |
-| T02 | **`/trade <player>`** (D12): request, accept, shared two-player window, atomic swap, expiry | command, GUI, custody | Fail | VIEW |
+| T02 | **`/trade <player>`** (D12): request, accept, shared two-player window, atomic swap, expiry | command, GUI, custody | Pass (#330, #331, #333, #334, #335 V4 and V5) | |
 | T03 | **Backpack**: a 3-row backpack item that keeps its contents | item | Pass (preset route) | by-hand route: CUSTODY |
 | T04 | **Kits**: `/kits` menu with Starter (once) and Daily (every 24 h) | GUI, items | Pass (#328) | |
 | T05 | **Healing wand**: right-click heals 4 hearts, 30 s cooldown, tells the time left | ability | Pass (#328) | |
@@ -91,12 +91,14 @@
 | T28 | **Rules on first join**: a dialog with the rules and an Accept button; no accept, no play | dialog | Fail | VIEW |
 | T29 | **Forge**: put a ruby sword and 3 rubies in, pay 200 coins, get the refined sword | GUI, custody | Pass | |
 
-**24 pass, 0 partial, 5 fail** after #327 (rules without a host and entity/player triggers, logic.md §37), #328 (the clock:
+**25 pass, 0 partial, 4 fail** after #327 (rules without a host and entity/player triggers, logic.md §37), #328 (the clock:
 `now()`, `today()`, and `on_cooldown` with `${cooldown.remaining}`), #329 (the entity and world verbs, logic.md §41), #330 (commands as
 content, logic.md §40), #464 (the money amount as an expression, logic.md §42), #332 (scheduled triggers, logic.md §44) and #333
-step 1 (item-held state, logic.md §38): T04, T05 and T07 flipped to Pass alongside T06, T10 and T15, T12, T13 and T14 with #329,
-T27 with #330, T21 with #464, T26 with #332, and T01 with #333. The count was 10, 2 and 17 when the page was written, 13, 2 and
-14 after #327, 16, 13 before #329 and #330, 20, 9 before #464, 21, 8 before #332, and 22, 7 before #333 step 1.
+step 1 (item-held state, logic.md §38), then #499 (#333 step 2, the open key) and #335 rows V4 and V5 (a view opened for another
+player and bound to a key, views.md §19): T04, T05 and T07 flipped to Pass alongside T06, T10 and T15, T12, T13 and T14 with #329,
+T27 with #330, T21 with #464, T26 with #332, T01 with #333, and T02 with V4 and V5. The count was 10, 2 and 17 when the page was
+written, 13, 2 and 14 after #327, 16, 13 before #329 and #330, 20, 9 before #464, 21, 8 before #332, 22, 7 before #333 step 1, and
+24, 5 before V4 and V5.
 "Fails on" lists what the honest program needs, not everything that
 would be nice.
 
@@ -139,17 +141,32 @@ needs no new damage verb. `scope: "item"` makes level and XP stack-local; `entit
 `view.open` carries it into the GUI so `vars.item.bench.*` is the same value in render and click rules. The mock corpus accepts the
 task first turn with both the in-memory and JVM oracles, and the fixture's live Paper path opens the GUI and writes the held stack.
 
-### T02 `/trade <player>` — Fail (VIEW; CUSTODY transfer and keyed state now pass)
+### T02 `/trade <player>` — Pass (#330, #331, #333 step 2, #334, #335 V4 and V5)
 
 The program is codemode.md §9.2: five errors when it was written (three since #330), one per need of primitives.md §3 (`p.commands`, keyed state with a TTL, a view
 for two viewers, `message` to the other player, `transfer` between holders). Since #331 `message` to the other player is
-`target: { arg: "target" }` and passes, and since #330 the command itself (`p.commands.create("trade", { names, args, do })`, with the typed
-`player` argument) passes; nothing else of the two-player core does.
-Since #334 the source/destination shape of `custody.transfer` type-checks and the
-joint decision is implemented. Since #499 (#333 step 2) the request is a `scope: keyed` variable with `key: "${args.target}"` and
-`ttl: "30s"`, so the pending request is one value per trade that forgets itself (logic.md §38). The task still fails on the
-multi-viewer shared window: a view bound to a key, and `target:` on `view.open` (views.md rows V4 and V5). What an agent can offer
-instead: nothing honest. A single-player "offer window" is not a trade.
+`target: { arg: "target" }`, since #330 the commands themselves (`p.commands.create(...)` with a typed `player` argument), since #334
+the source/destination shape of `custody.transfer` and its joint decision, and since #499 (#333 step 2) a `scope: keyed` variable with a
+`ttl:`. Since #335 rows V4 and V5 (views.md §19) the shared window passes too, and so does the task. A trade is a key, the name of the
+player who asked:
+
+```ts
+const request = p.variables.create("trade_request", { scope: "keyed", key: "${player.name}", type: "string", ttl: "30s" });
+// /trade <target>: the request (it forgets itself after 30 s: the expiry) and a message to the player asked
+m.actions.setVar({ var: request, value: "${args.target}" }),
+// /tradeaccept <from>: one window for both, opened with the asker's key; the second open is for the other player
+m.steps.require([
+  m.actions.viewOpen({ view: trade, key: "${args.from}", args: { with: "${args.from}" } }),
+  m.actions.viewOpen({ view: trade, key: "${args.from}", args: { with: "${player.name}" }, target: { arg: "from" } }),
+], { else: [m.actions.message("<red>No trade request from ${args.from}.")] }),
+```
+
+The window's `open:` requirement reads the request under the window's key, so only the asker and the player asked open it, and only
+while the request stands. Its confirm rule sets each side's flag (keyed variables of the same trade), and once both are set moves the
+offer with `custody.transfer` and closes the other side's window with `view.close` and a `target:`. Because both windows are opened with
+the same key, every keyed read and write in them names that trade, and a write from either re-renders both. Nothing in the engine is
+named for a trade. Writing it showed one engine bug, fixed with V5: the `variables/` scaffold a code-mode create starts from wrote
+`default: 0`, which a `string` or `boolean` declaration with no default of its own then failed to parse as (`MTR-0008`).
 
 ### T03 Backpack — Pass by the preset route; the by-hand route fails (CUSTODY)
 
@@ -584,7 +601,7 @@ Each is a capability, named for what it does (U1). The third column is where the
 | **CMD** | Commands as content | §5.4 | T02 T21 T27 (3) | **Closed by #330** (the `command` content type, `commands/`, with `open:` defined as its sugar; logic.md §40); T27 passes, T21 then kept QTY (closed by #464), T02 keeps its other gaps |
 | **TARGET** | Target addressing: an action on another player or an entity | §5.6 | T01 T02 T21 (3) | **Closed by #331** (`target:` on `message`, `actionbar`, `title`, `sound`, `potion`, `give_item`, `give_money`, `take_money`, `teleport`; logic.md §39); T21 passes it (and kept QTY until #464) |
 | **QTY** | A quantity parameter that takes an expression: the amount of `give_money`, `take_money` and `has_money` reads a literal | new (found by #330) | T21 (1) | **Closed by #464** (`amount` of `give_money`, `take_money` and `has_money` takes an expression, as `give_exp` does; logic.md §42); T21 passes |
-| **VIEW** | Views over state: more than one viewer; the dialog and HUD view kinds | §5.3 | T02 T20 T28 (3) | none alone |
+| **VIEW** | Views over state: more than one viewer; the dialog and HUD view kinds | §5.3 | T20 T28 (2) | **The two-viewer half closed by #335 rows V4 and V5** (a view opened for another player and bound to a key, views.md §19): T02 passes. T20 waits for the HUD kind (#7), T28 for the dialog kind (#6) |
 | **STATE** | Keyed state: a holder other than player or server (a stack, an entity, a key), a TTL, an expiry trigger | §5.2 | F1 (1) | **Stack half closed by #333 step 1** (logic.md §38): T01 passes. **The open key and TTL closed by #499** (#333 step 2): T02 keeps only VIEW. F1 still needs the entity holder, and the `expire` trigger waits for subject-less runs |
 | **TIMER** | A trigger that fires on a schedule | §5.5 | F5 (0 main tasks) | **Closed by #332** (`every` and `schedule`, logic.md §44); with RULE, T26 passes and T20 keeps only VIEW. F5 keeps its item-held context gap |
 | **CUSTODY** | Custody holders beyond the player's own account, and the atomic transfer | §5.1 | T02 T18, T03 by hand (2) | **Closed by #334**; T18 passes |
@@ -604,13 +621,13 @@ the cost class as the tie-breaker. An issue may bundle gaps that have no use apa
 | 0 | (today) | | 10 of 29 | | |
 | 1 | **Rules without a host, with the entity and player triggers** (#327), **shipped** | RULE, TRIG-ENTITY, TRIG-PLAYER | 13 | T06 T10 T15 | Medium: one content type, seven trigger registrations, firing sites behind the thread gateway (as built: logic.md §37) |
 | 2 | **A clock: time in expressions, persistent cooldowns** (#328), **shipped** | TIME | 18 | T04 T05 T07 | Small: expression functions and one rule option |
-| 3 | **Entity and world verbs** (#329), **shipped** | VERB | 24 | T12 T13 T14 | Medium: nine actions, each small; protection checks (as built: logic.md §41) |
-| 4 | **Commands as content** (#330), **shipped** | CMD | 24 | none: T27 passes at ship; T21 then kept QTY, closed at rank 12 by #464 | Small to medium: lift the `open:` block (as built: logic.md §40) |
-| 5 | **Target addressing** (#331), **shipped** | TARGET | 24 | none: T21 then needed QTY as well, closed at rank 12 by #464 | Medium: a cross-cutting parameter on the actions that admit it (as built: logic.md §39) |
-| 6 | **Timers** (rides #327's rule unit) (#332), **shipped** | TIMER | 24 | T26 | Small once RULE exists; one bounded platform wheel, logic.md §44 |
-| 7 | **Keyed state: stack holder, then the open key and TTL** (#333 step 1, #499 step 2), **both shipped** | STATE | 24 | T01 (stack half; needs ranks 1 and 5) | Medium for each step; the entity holder (F1) and the `expire` trigger remain |
-| 8 | **Custody holders and transfer** (#334), **shipped** | CUSTODY | 24 | T18 | Large: holder PDC accounts + one joint INTENT |
-| 9 | **Views over state; dialog and HUD as view kinds** (#335) | VIEW | 27 | T02 (needs 4, 5, 7, 8), T20 (needs 1, 3, 6), T28 (needs 1) | Large: #6 and #7 reshaped |
+| 3 | **Entity and world verbs** (#329), **shipped** | VERB | 25 | T12 T13 T14 | Medium: nine actions, each small; protection checks (as built: logic.md §41) |
+| 4 | **Commands as content** (#330), **shipped** | CMD | 25 | none: T27 passes at ship; T21 then kept QTY, closed at rank 12 by #464 | Small to medium: lift the `open:` block (as built: logic.md §40) |
+| 5 | **Target addressing** (#331), **shipped** | TARGET | 25 | none: T21 then needed QTY as well, closed at rank 12 by #464 | Medium: a cross-cutting parameter on the actions that admit it (as built: logic.md §39) |
+| 6 | **Timers** (rides #327's rule unit) (#332), **shipped** | TIMER | 25 | T26 | Small once RULE exists; one bounded platform wheel, logic.md §44 |
+| 7 | **Keyed state: stack holder, then the open key and TTL** (#333 step 1, #499 step 2), **both shipped** | STATE | 25 | T01 (stack half; needs ranks 1 and 5) | Medium for each step; the entity holder (F1) and the `expire` trigger remain |
+| 8 | **Custody holders and transfer** (#334), **shipped** | CUSTODY | 25 | T18 | Large: holder PDC accounts + one joint INTENT |
+| 9 | **Views over state; dialog and HUD as view kinds** (#335) | VIEW | 27 | T20 (needs 1, 3, 6), T28 (needs 1); T02 passed with rows V4 and V5 | Large: #6 and #7 reshaped |
 | 10 | **A ranking read across holders** (#336) | QUERY | 28 | T17 | Medium; touches offline player data |
 | 11 | **Open provider kinds** (primitives.md §5.8, no issue) | PROVIDER | 29 | T22 | Deferred until a second kind forces the shape |
 | 12 | **Expression-valued quantities on the money actions** (found by #330, #464), **shipped** | QTY | 29 | T21 | Small: `give_money`, `take_money` and `has_money` read `amount` through `Quantity`, as `give_exp` does (as built: logic.md §42) |

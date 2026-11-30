@@ -4141,9 +4141,10 @@ and `ViewChanges`; the fixtures are `fixtures/packs/keyedvars/`.
 24. **Upkeep rides the server flush loop.** Every flush tick (5 seconds) sweeps at most 1 024 expired entries, then writes the durable values
     to `storage/keyed-variables.json` when one changed (atomic temporary-file move, a corrupt file set aside, as `variables.json`). Expired
     values are left out of the file, and a value read back past its saved expiry is dropped.
-25. **Views.** A keyed write is announced with its key (`VariableWriteObserver.keyedWritten`), and `ViewChanges` marks every view showing
-    the variable, as for a server variable, because no view is bound to a key yet. Row V5 ([`views.md`](views.md) §6.2, §13) narrows that to the
-    viewers of the written key.
+25. **Views.** A keyed write is announced with its key (`VariableWriteObserver.keyedWritten`). #499 marked every view showing the
+    variable, as for a server variable; row V5 ([`views.md`](views.md) §19, #503) narrows that to the viewers of the written key: the views
+    opened with that key (`view.open: {view: trade, key: "${args.trade}"}`), which read and write every keyed variable under it, and the
+    views opened with none whose last render resolved it. In a view, a keyed variable's key needs none of its own roots.
 26. **Who reaches a value outside a run.** `VariablesApi.getKeyed` and `setKeyed` take the key; `get` and `set` refuse a keyed variable,
     because a player names no key. `/materione var get|set <key> <pack:name>` names the key where a player variable names the player, and
     `var list` shows how many keys are held.
@@ -4163,7 +4164,7 @@ holder's spelling) stays open for F1, which is the only task that needs it.
 
 **Not built, on purpose.** The entity holder (decision 17, F1), the `expire` trigger (decision 15), the general holder port (decision 13),
 per-write expiry, and a cap on the number of keys a declaration may hold (a key the author never expires stays until it is cleared;
-`ttl:` is how a pack bounds it). A view bound to a key is #335 row V5.
+`ttl:` is how a pack bounds it). A view bound to a key is #335 row V5, built by #503 ([`views.md`](views.md) §19).
 
 **Verification.** `VariablesTypeTest` (the schema, the keyed fields, `ttl` as ticks or a duration, the rejections), `VariableKeysTest` (render,
 an empty key, the key's limits, the roots it adds, the reserved word), `KeyedValueStoreTest` (keys, the type check, lazy expiry, a write

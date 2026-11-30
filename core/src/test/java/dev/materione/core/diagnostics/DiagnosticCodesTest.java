@@ -65,8 +65,14 @@ class DiagnosticCodesTest {
         // MTR-0127 a view read the reads index cannot place: views.md section 5.2, #456
         // MTR-0126 a view.open names a view kind no verb opens: views.md sections 3.6 and 16, #455;
         // MTR-0128 a pack exceeded its scheduled-trigger budget, MTR-0129 its fan-out queue was full:
-        // logic.md section 44)
-        assertThat(DiagnosticCodes.all()).hasSize(116);
+        // logic.md section 44;
+        // MTR-0130 a render resolved more keys than are matched one by one, MTR-0131 a key bound to a view that reads
+        // no keyed variable: views.md sections 6.2 and 10, rows V5)
+        assertThat(DiagnosticCodes.all()).hasSize(118);
+        assertThat(DiagnosticCodes.VIEW_KEYS_OVERFLOW.code()).isEqualTo("MTR-0130");
+        assertThat(DiagnosticCodes.VIEW_KEYS_OVERFLOW.defaultSeverity()).isEqualTo(Severity.INFO);
+        assertThat(DiagnosticCodes.VIEW_KEY_UNREAD.code()).isEqualTo("MTR-0131");
+        assertThat(DiagnosticCodes.VIEW_KEY_UNREAD.defaultSeverity()).isEqualTo(Severity.WARN);
         assertThat(DiagnosticCodes.TIMER_BUDGET_EXCEEDED.code()).isEqualTo("MTR-0128");
         assertThat(DiagnosticCodes.TIMER_FANOUT_OVERLOADED.code()).isEqualTo("MTR-0129");
         assertThat(DiagnosticCodes.VIEW_READ_UNPLACED.code()).isEqualTo("MTR-0127");

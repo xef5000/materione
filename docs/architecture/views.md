@@ -1,6 +1,6 @@
 # Views over state: many viewers; the GUI, the dialog and the HUD as view kinds (#335) — design
 
-> **Status.** Design, for review on the PR that adds it (`Refs #335`). **Rows V0 (#455, §16), V1 (#456, §17) and V2 (#457, §18) are built; rows V3 to V6 are not.** The owner decided on 2026-11-19
+> **Status.** Design, for review on the PR that adds it (`Refs #335`). **Rows V0 (#455, §16), V1 (#456, §17), V2 (#457, §18), V3 (by #333 step 1), V4 (#502) and V5 (#503, §19) are built; row V6 is not.** The owner decided on 2026-11-19
 > (dialogs design, PR #451, answer Q7) that this document is written **before** dialogs (#6) and the HUD (#7) are built, so
 > that both are built to it once and not twice. The document is therefore pulled forward from M7; dialogs and the HUD stay M6.
 > The parts that need keyed state (#333 step 2) stay M7 and are marked as such (§6, §13). **The owner answered every question
@@ -381,7 +381,7 @@ A hit narrows to viewers by the written holder:
 | `server` | — | every viewer of every reading definition; for a `predicate` kind whose **visibility** reads it, every candidate record (every online player) |
 | `session` | the window instance | that window's viewer record only |
 | `item` (#333 step 1) | the stack handle's stable subject key | viewers whose binding is the same physical stack written by `view.open` or a run inside that view; reference identity is not required |
-| `keyed` (#333 step 2) | the key value K | viewers whose binding key is K, plus viewers whose **last render resolved K** (a HUD or a layer that computes its key). **As built by #499, before V5:** every view showing the variable, as for `server`, because no view is bound to a key yet (logic.md §38 decision 25) |
+| `keyed` (#333 step 2) | the key value K | viewers whose binding key is K, plus viewers opened with no key whose **last render resolved K** (a HUD, or a view that renders each variable's own key). As built by V5 (§19): a view opened with a key names every keyed value by it, so only a view opened with none resolves keys of its own |
 | `local` | — | never (a run's locals are not state) |
 
 "Last render resolved K" is the one place a render records keys: each render stores the concrete keys its keyed reads resolved,
@@ -740,8 +740,8 @@ Haiku). The milestone column is the owner's answer to Q6.
 | #6 row S | `DialogOpener` and the dialog payload as the dialog kind on V0, reached through `view.open`/`view.close`; `rerender:` on dialogs via V1, V2; `MTR-V03` | V0 (V1, V2 for `on_change`) | M6 | (dialogs.md) | (dialogs.md) |
 | #7 row V | `HudViewer` as the HUD kind on V0, V1 | V0, V1 | M6 | (hud.md) | (hud.md) |
 | **V3** | `item` scope matching for a view opened by an item run (§5.3): subject binding, `view.item`, exact-handle write wake | V1, #333 step 1 | M6 | **built by #333 step 1** | Haiku |
-| **V4** | `target:` on `view.open` and `view.close` (the view side of #331) | V0, #331 | M6.5 | S | Haiku |
-| **V5** | `key:` binding on opens, `ViewRegistry` by key, `view.refresh {key}`, `keyed` matching with per-render resolved keys (≤ 16, `MTR-V02`), `MTR-V04`; `session` moved behind the store port as a named key (§3.4); T02's shared window in the benchmark harness; QA `view.keyed.two-viewers` | V1, #333 step 2 | M7 | L | Sonnet, high |
+| **V4** ([#502](https://github.com/xef5000/materione/issues/502), **built**, §19) | `target:` on `view.open` and `view.close` (the view side of #331) | V0, #331 | M6.5 | S | Haiku |
+| **V5** ([#503](https://github.com/xef5000/materione/issues/503), **built**, §19) | `key:` binding on opens, `ViewRegistry` by key, `view.refresh {key}`, `keyed` matching with per-render resolved keys (≤ 16, `MTR-V02`), `MTR-V04`; `session` moved behind the store port as a named key (§3.4); T02's shared window in the benchmark harness; QA `view.keyed.two-viewers` | V1, #333 step 2 | M7 | L | Sonnet, high |
 | **V6** | The map canvas kind | #453's design, V0, V1 | M7 | (#453) | (#453) |
 | **VQ** | Close-out: plugin.md §5 codes and §9 rows; primitives.md §4.4, §4.6, §4.7 tables; logic.md §21 and §24 cross-references; glossary; roadmap notes; codemode.md §9.2 when V5 ships | each row's own PR, final pass after V2 and V5 | M6, M7 | S | Haiku |
 
@@ -1078,3 +1078,61 @@ run `run-2026-11-23T06-54-10`): `views.server-var.live` and `views.refresh.polle
 | Acceptance case | Status after V2 |
 |---|---|
 | 3. A wake updates the right window at the next eligible render | Done, explicit half included: an explicit refresh while a wake is queued renders once and the wake is a no-op (`ViewSchedulerTest`, `RefreshViewActionTest`); `view.refresh` on a stale record fails "no open view"; the former `gui.refresh` tests run against `view.refresh`. |
+
+## 19. As built: rows V4 (#502) and V5 (#503)
+
+Rows V4 and V5 are built, on keyed state as #499 built it (logic.md §38, "Step 2 as built"). A flow run by one player opens a view
+for another (`target:`), and a view opened with a key shares keyed state with every other viewer of that key: T02's shared window
+(agent-benchmark.md, T02 passes). This section records what shipped and every decision beyond §3 to §9; the design above is unchanged
+except where a decision below says it departs.
+
+### 19.1 What shipped
+
+| Part | As built |
+|---|---|
+| **`target:` on `view.open` and `view.close` (V4)** | Both declare `withTargets(PLAYER)`, so the shared `target` parameter of #331 is in their schema, the editor and the SDK (`viewOpen({view, target})`, `viewClose({target})`); the engine resolves it and dispatches the step to the target's thread (logic.md §39). `ViewRun.ofSubject` reads the viewer through `Subjects.player`; the record a bare view name is resolved near is still the run's own. |
+| **`key:` on `view.open` (V5)** | A template rendered in the run (`key: "${args.trade}"`); `OpenRequest.key`, the opener and the gate carry it, `ViewerRecord.key()` holds it (`view.key` in every GUI context), and a back snapshot keeps it (`view.back` reopens under the same key). |
+| **The binding names the keyed values** | `VariableKeys.BINDING` (a facet of every GUI render, rule and open-requirement context) carries the record's key. `VariableKeys.render`, the one function that names a keyed variable's key (an expression read, `set_var`, the `var` condition, `view.refresh` with a keyed `var:`), returns the binding's key when there is one, and renders the declaration's template otherwise. |
+| **Key roots in a view** | A step compiled where the roots include `view` (a GUI's rules, layers, title and open requirement) needs none of a keyed variable's key roots: `ParamReader.requireKeyRoot` (new, beside `requireRoot`) records them and `CompileUnit` waives them in a view; `ExprRoots` gets no key roots there. Everywhere else they are checked as #499 checks them (`MTR-0060`). |
+| **Rendered keys** | `RenderedKeys` on each record: a render adds each key a template resolved as it resolves it (so a write during the render finds it) and drops, when it ends, the keys it no longer read. At most 16 (`RenderedKeys.LIMIT`); a render past that marks the viewer as matching every key and reports `MTR-0130` through the render reporter. |
+| **Matching (§5.3)** | `ViewChanges.keyedWritten(declaration, key)`: for each definition that reads the variable, the viewers opened with that key, and those opened with none whose last render resolved it (`ViewerRecord.showsKey`). A `predicate` kind's candidates are marked as for a `server` write. |
+| **Registry by key** | `ViewRegistry.showingKey(key)`: the records opened with a key, indexed and unindexed with the definition index. |
+| **`view.refresh`** | `key:` selects every viewer opened with that key, of any view; `var:` accepts a keyed variable, with `holder:` naming the key (the key this run names when omitted: its view's key, or the template rendered in the run), and selects the viewers that show that key. |
+| **`MTR-0131`** | When a `view.open` binds a key to a view that reads no keyed variable (`ReadsIndex.readsKeyed`, which counts the GUIs that say `rerender: off` too), the step logs `MTR-0131` once per view per reload. |
+| **Fixtures** | `keyedvars:trade` (offer as a stack of nuggets, the ready flag, add, mark ready, leave) and `keyedvars:wallet` (a view opened with no key over a variable keyed by `${player.name}`), with `/kvtrade <trade> <player>`, `/kvwatch <trade>`, `/kvwallet` and `/kvpoke <trade>` (`fixtures/packs/keyedvars/`). |
+
+### 19.2 Decisions beyond the design
+
+| # | Decision | Why |
+|---|---|---|
+| V5-1 | **A view opened with a key reads and writes *every* keyed variable under that key, whatever the declaration's template.** A view opened with none renders each template, as any run does. §5.3's "viewers whose last render resolved K" covers only the views opened with no key; §4.4's per-viewer key for a HUD is that same path. | The alternative (render the template when the view's context can, use the binding otherwise) breaks on the first real program: a request keyed by `${player.name}` renders as the *viewer's* name inside the other player's window. One rule an author can predict is safer than one that depends on which roots a context happens to offer. It is the `item` scope's rule (a view opened by an item run reads the item scope from its stack, V3). A view that needs a second key opens without one and keys its variables by what its own context renders. |
+| V5-2 | **A step that runs in a view needs none of a key's roots** (`MTR-0060` is not raised for `${args.trade}` in a GUI's rules or layers). A view opened with no key whose variables' templates read roots it does not have names no value: a read is the default, a write fails ("renders to nothing"), at run time. | The key comes from the binding, which is decided where the view is opened, not where the variable is read; no load-time check can see every `view.open`. |
+| V5-3 | **`MTR-V04` is `MTR-0131`, reported when the step runs, and the view is opened bound all the same** (§10 said the key is ignored). | The key is still `view.key` and still found by `view.refresh {key}`, which a view that reads no keyed variable can use; dropping it would be a surprise for no benefit (owner principle: allow more). A load-time check would have to walk every `view.open` in every rule of every pack; the run-time check reads one set. |
+| V5-4 | **`MTR-V02` is `MTR-0130`, and a viewer past 16 keys matches every key**, not "polled for that viewer". | A polled read updates only on the clock; matching every key re-renders on every write to the variables the view reads, which is never stale and costs only renders. |
+| V5-5 | **A targeted `view.open` does not carry the run's item stack.** | The stack is the run's player's, held on that player's thread; another player's view must not read or write it from theirs. |
+| V5-6 | **`view.close` with a target and no `view:` closes the target's view of the same kind, definition and key as the view the run belongs to, and fails when the target has none; a run in no view closes the target's current view.** | The flow in a shared window that closes "the other side" must not close a different window the other player opened since. With `view:`, the target's view of that definition, as for the run's own player. |
+| V5-7 | **The open requirement sees the key** (the gate builds its context with the binding). | A requirement such as "this trade still stands" reads keyed state under the key the view is being opened with; without it the requirement would read the template's key, which a view cannot render. |
+| V5-8 | **`session` was moved behind the store port by V1 (§17.1), and is not restated as a named key here.** | The restatement is documentation (logic.md §38 decision 18, deviation table); nothing reads it. |
+| V5-9 | **The variables scaffold writes no `default:`** (`core.document.Scaffolds`). A code-mode create starts from it and then sets the program's fields; the scaffold's `default: 0` stayed when the program declared a `string` or a `boolean` with no default, and the declaration then failed to parse (`MTR-0008`). T02's request variable found it. | An omitted default is the type's own (0, empty text, false), so the scaffold means the same for a number and no longer poisons the other types. |
+
+### 19.3 Tests
+
+`KeyedViewsTest` (the real GUI runtime: two viewers opened with one key share its value and a write from outside re-renders exactly
+those two; a rule in a bound view writes under the binding key; `view.key`; another key's write reaches nobody; a view opened with
+no key renders its viewer's own key and a write to it finds that viewer only; back reopens under the same key),
+`TargetedViewVerbsTest` (the verbs' self-description, an open for a target bound to a key and without the run's stack, a rendered
+key, `MTR-0131` once, a targeted close of the run's counterpart only, of a named view, and from a run in no view),
+`RenderedKeysTest`, `ViewRegistryTest` (the key index), `RefreshViewActionTest` (`key:`, a keyed `var:` with and without
+`holder:`), `VariableKeysTest` (the binding), `KeyedVarsPipelineTest` (the fixture pack's GUIs and commands load with no
+diagnostic), `DiagnosticCodesTest`, `CodemodeReplayTest` (T02 accepted by the real server's dry run), and `PaperKeyedViewsIT` on Paper
+1.21.4 (`KeyedViewsRunner`: three fake-connection players; Alice's `/kvtrade t1 Bob` opens the window bound to t1 for both, Carol
+watches t2; Bob's click, Alice's command and a console write each re-render the two windows of t1 and not Carol's; the ready flag
+shows in both; Bob's "leave" closes Alice's side with a target, then his own; the wallet opened with no key follows its viewer's
+key). QA catalog: `keyedvars.bound-window` (`qa/catalog/keyedvars.mjs`; one real client, so the two-viewer and target half is the harness: §18.2 V2-9).
+
+### 19.4 Acceptance status
+
+| Criterion | Status |
+|---|---|
+| #335: "T02's shared window renders for both players" | Done for the two-viewer window: `PaperKeyedViewsIT` (two players, one key, writes from both windows, a command and the console). T20 and T28 wait for the HUD (#7) and dialog (#6) kinds. |
+| Benchmark T02 | Pass: the corpus program type-checks, stages its operations, and the real server's dry run accepts them with no diagnostic (agent-benchmark.md, T02). |

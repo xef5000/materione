@@ -142,6 +142,7 @@ final class ActionCompiler {
                         + " as expressions; its description must declare each with acceptingExpression()";
         recorder.check(unit, path);
         unit.checkRequiredRoots(reader.requiredRoots(), path);
+        unit.checkRequiredKeyRoots(reader.requiredKeyRoots(), path);
         return step;
     }
 

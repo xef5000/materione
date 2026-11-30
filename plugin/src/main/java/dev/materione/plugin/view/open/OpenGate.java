@@ -62,6 +62,14 @@ public interface OpenGate {
     }
 
     /**
+     * Admits an open that may also carry the key the view is opened with (views.md §6.2), which a requirement's keyed
+     * reads are named by. Gates that do not read keyed state keep the stack contract.
+     */
+    default Admission admit(Viewer viewer, Subject subject, Map<String, String> args, StackRef stack, String key) {
+        return admit(viewer, subject, args, stack);
+    }
+
+    /**
      * The gate's answer.
      *
      * @param allowed whether the open may go on

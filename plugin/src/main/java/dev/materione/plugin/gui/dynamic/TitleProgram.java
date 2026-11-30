@@ -58,8 +58,7 @@ public record TitleProgram(GuiVisualPlan plan, List<Piece> pieces) {
                     template = EngineExpressions.with(lookup.functions()).template(text.text());
                     var roots = new java.util.LinkedHashSet<String>();
                     Template.compile(text.text(), lookup.functions()).expressions()
-                            .forEach(expression -> ExprRoots.collect(expression.tree(), roots,
-                                    dev.materione.behavior.logic.VariableKeys.rootsOf(lookup::variable)));
+                            .forEach(expression -> ExprRoots.collect(expression.tree(), roots));
                     for (String root : roots) {
                         if (!ItemLayerCompiler.ROOTS.contains(root)) {
                             problems.add(new Diagnostic(DiagnosticCodes.FLOW_UNKNOWN_CONTEXT_ROOT, Severity.WARN,

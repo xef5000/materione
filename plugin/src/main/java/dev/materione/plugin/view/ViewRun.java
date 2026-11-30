@@ -2,6 +2,7 @@ package dev.materione.plugin.view;
 
 import dev.materione.api.logic.Facets;
 import dev.materione.api.logic.LogicContext;
+import dev.materione.api.logic.Subjects;
 import dev.materione.plugin.gui.Viewer;
 import org.bukkit.entity.Player;
 
@@ -30,6 +31,19 @@ public record ViewRun(ViewBridge.Services services, Viewer viewer, ViewerRecord 
         ViewBridge.Services services = bridge.services()
                 .orElseThrow(() -> new Refused("the view runtime is not available"));
         Player player = context.facet(Facets.PLAYER).orElseThrow(() -> new Refused("event has no player"));
+        return new ViewRun(services, Viewer.of(player), context.facet(ViewerRecord.FACET).orElse(null));
+    }
+
+    /**
+     * Resolves a run whose verb acts on its subject ({@code view.open} and {@code view.close} take a {@code target:},
+     * views.md §3.6, row V4): the viewer is the target when the step names one, else the run's player. The record is
+     * still the run's own, which is what a bare view name is resolved near.
+     */
+    public static ViewRun ofSubject(ViewBridge bridge, LogicContext context) {
+        ViewBridge.Services services = bridge.services()
+                .orElseThrow(() -> new Refused("the view runtime is not available"));
+        Player player = Subjects.player(context).orElseThrow(() -> new Refused(
+                Subjects.targeted(context) ? "the target is not a player" : "event has no player"));
         return new ViewRun(services, Viewer.of(player), context.facet(ViewerRecord.FACET).orElse(null));
     }
 

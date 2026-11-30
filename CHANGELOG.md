@@ -9,6 +9,16 @@ releases may change file formats, settings and the public API.
 
 ### Added
 
+- **Views over keyed state, and views opened for another player (#335 rows V4 and V5, #502, #503; docs/architecture/views.md
+  section 19).** `view.open` takes `key:` (a template) and `target:`; `view.close` takes `target:`. A view opened with a key reads
+  and writes every keyed variable under that key, in its renders, its rules and its open requirement, so two players who open one
+  definition with one key share its keyed state, and a write to that key (from either window, a command or the console)
+  re-renders exactly the viewers of that key. A view opened with no key renders each variable's own key and is matched by the keys
+  its last render resolved (at most 16; past that `MTR-0130`, and it matches every key). `view.key` is in every GUI context,
+  `view.back` keeps the key, `view.refresh` selects by `key:` and by a keyed `var:` with `holder:`, and `MTR-0131` warns about a key
+  bound to a view that reads no keyed variable. Benchmark T02 (`/trade <player>`) passes. The `variables/` scaffold no longer
+  writes `default: 0`, which made a code-mode `string` or `boolean` declaration with no default fail to load (`MTR-0008`).
+
 - **Views V2, `view.refresh` replaces `gui.refresh`, `in_view` replaces `in_gui` (#457, #335, docs/architecture/views.md section 18).**
   `view.refresh` re-renders viewers by selector: none (this flow's own view, in full; it fails `"no open view"` when that window
   is gone), `view: <definition>` (every viewer of it) or `var: <declared variable>` with an optional `holder:` (the viewers whose

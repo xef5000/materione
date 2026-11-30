@@ -134,7 +134,8 @@ public final class GuiTriggers {
                 ContextVariable.of("item.*", ParameterType.RAW,
                         "Facts of the item stack the view was opened about, the same item root an item-host run provides"),
                 ContextVariable.of("view.key", ParameterType.STRING,
-                        "The key the view is bound to; empty until keyed state exists (views.md section 3.7)"),
+                        "The key the view was opened with (view.open key:); every keyed variable the view reads and "
+                                + "writes is that key's. Empty when it was opened with none (views.md section 6.2)"),
                 ContextVariable.of("view.page.*", ParameterType.RAW, "The page state of a list in this GUI"),
                 ContextVariable.of("vars.session.*", ParameterType.RAW,
                         "A declared session variable of this open view, as vars.session.<pack>.<key>: per window, kept by view.back (views.md section 3.4)"),

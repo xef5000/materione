@@ -1,0 +1,34 @@
+# Commands that open the keyedvars GUIs (views.md section 6.2, rows V4 and V5). /kvtrade <trade> <with> opens the trade
+# window bound to the trade for the sender and, with `target:`, for the other player: two viewers of one key. /kvwatch
+# <trade> opens it bound to a trade for the sender alone. /kvwallet opens the wallet window with no key. /kvpoke <trade>
+# re-renders every window bound to a trade (`view.refresh: {key: ...}`). The views are named with their pack: a bare name in a
+# command (a run in no view) means the only view of that name, and the probe server loads another `trade` (guilogic).
+kvtrade:
+  description: "Harness and QA: open a trade window bound to a trade for yourself and another player"
+  names: [kvtrade]
+  args:
+    - {name: trade, type: string}
+    - {name: with, type: player}
+  do:
+    - view.open: {view: keyedvars:trade, key: "${args.trade}", args: {with: "${args.with}"}}
+    - view.open: {view: keyedvars:trade, key: "${args.trade}", args: {with: "${player.name}"}, target: {arg: with}}
+kvwatch:
+  description: "Harness and QA: open a trade window bound to a trade"
+  names: [kvwatch]
+  args:
+    - {name: trade, type: string}
+  do:
+    - view.open: {view: keyedvars:trade, key: "${args.trade}"}
+kvwallet:
+  description: "Harness and QA: open the wallet window, which keys its variable by the viewer"
+  names: [kvwallet]
+  do:
+    - view.open: keyedvars:wallet
+kvpoke:
+  description: "Harness and QA: re-render every window bound to a trade"
+  names: [kvpoke]
+  args:
+    - {name: trade, type: string}
+  do:
+    - view.refresh: {key: "${args.trade}"}
+    - run_command: "say MATERIONE-KEYEDVIEWS-POKE ${args.trade}"
