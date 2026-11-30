@@ -1032,6 +1032,9 @@ cannot read, forge, replay, or reorder anything.
   template** asks which type it is for, and a template opens in the *same display + modules
   studio as the type it serves* (partial: nothing is required of it) with a "Used by N" strip that
   opens each user.
+  For the proposed native `dialog` content type (not the editor's New dialog), [dialogs.md](dialogs.md)
+  §12.1 specifies the preset-first path, generated variant inspectors, Design/Logic selection linkage
+  and real preview of applied content. Presets are references; their effective rules are not pasted into edits.
   A texture slot whose reference names a file missing from this pack shows a repair panel —
   **Draw it now** opens the pixel editor at exactly that path (a new canvas; saving writes the PNG
   and no YAML), **Choose another texture** focuses the picker, whose upload control remains — and

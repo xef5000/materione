@@ -13,9 +13,7 @@
 >
 > **Scope.** The view model that primitives.md §5.3 directs: what a view kind is, what is viewer-local and what is state, how a
 > write to state finds the viewers that read it, how many players view one thing, and how the shipped container GUI, the dialog
-> (#6) and the HUD (#7) map onto it, with room for the map canvas (#453). It also lists the exact changes the two unmerged design
-> documents originally needed to conform (§12), and the implementation rows sequenced so #6 and #7
-> can start against it in M6 (§13).
+> (#6) and the HUD (#7) map onto it, with room for the map canvas (#453).
 > **Reading order for implementers:** §§16–19 supersede the corresponding original proposals in §§3–13;
 > §20 is the proposed second-kind integration, not part of V0–V5. Dialog-specific build rows live in [dialogs.md](dialogs.md) §13.3.
 >
@@ -124,8 +122,8 @@ D-13, owner answer Q5).
 | `minInterval` | Fewest ticks between two automatic renders of one viewer | 1 | 20 | 1 (2 for server-driven animation, hud.md §5.6) |
 | Viewer record | The generic `ViewerRecord` with the kind's payload | per window (`GuiViewerState`) | per shown dialog (`DialogViewerState`) | `HudViewerState`: **one per online player**, from join to quit, attached to zero or more visible HUDs, composing them into one output per channel (§5.3, hud.md §8.2) |
 
-The contract is the one sketched in hud.md §3.1 (`reads`, `viewers`, `render`, `viewerLocal`), with `deliver`, the rerender
-policy and the minimum interval added because the dialog needs them (§4.3).
+These are responsibilities, **not Java method signatures**. As built (§§16–19), read extraction runs on the
+shadow, and `render` includes delivery. §20 specifies the additional navigation and contribution contracts.
 
 ### 3.3 Binding, viewer-local state and state
 
@@ -639,10 +637,8 @@ fold-down is (master §3.1, consequence 2).
 - **Generated surface.** `m.actions.viewOpen(handle, …)`, `viewClose`, `viewBack`, `viewRefresh({ view } | { var, holder } | { key })`, the
   `rerender` field on `p.guis.create` and `p.dialogs.create`, and (with #331 and #333) `target` and `key` on `viewOpen`. Nothing is
   written by hand (codemode.md §3.5).
-- **codemode.md §9.2** writes the missing primitive as `rpg.guis.get("trade").views.forEachViewer(offers, …)`. Under this design
-  the passing program needs no such loop: it opens the GUI with `key:` for both players (§6.3) and freshness follows state. The
-  error that program shows today stays an honest type error (`viewOpen`, `key` and `target` do not exist yet); codemode.md is
-  updated when row V5 ships, not here.
+- **T02** needs no SDK `forEachViewer`: it opens the GUI with `key:` and `target:` and freshness follows state.
+  The passing program uses the shipped verbs (§19).
 - **Benchmark.** T28 passes with #6 (the dialog kind on rows V0 and the shared opener); T20 with #7 (the HUD kind on V0 and V1),
   #329 and #332; T02's shared window with V5, #330, #331, #333 step 2, and #334 for the swap (agent-benchmark.md §4.2 rank 9).
 
@@ -650,15 +646,14 @@ fold-down is (master §3.1, consequence 2).
 
 ## 10. Diagnostics
 
-Codes are **assigned at implementation**, from the next free codes after the blocks the dialog (#6) and HUD (#7) designs take
-(plugin.md §5). The placeholders below are names for review and are never emitted.
+The original review names map to the shipped codes below; only the editable-dialog warning is reserved, not emitted.
 
-| Placeholder | Severity | Meaning and recovery |
+| Code | Severity | Meaning and recovery |
 |---|---|---|
-| `MTR-V01` | info | A view reads a variable the reads index cannot place (a computed id, another player's variable by name); that read updates only on the view's clock or `view.refresh`. Once per definition and read per reload. Name the variable statically, or add a clock. |
-| `MTR-V02` | info | A viewer's render resolved more than 16 keyed keys; the excess reads are polled for that viewer. Rate-limited per definition. |
+| `MTR-0127` (V01) | info | An unplaceable variable path is polled (§17.6). Name the variable statically, or refresh explicitly. |
+| `MTR-0130` (V02) | info | A render resolved more than 16 keys; that viewer matches every key of the variables it reads (§19). |
 | `MTR-0138` | warning | `rerender: on_change` on a dialog with an editable input (`text`, `number`, `boolean`, `option`): a change to its reads re-sends it and loses what the player entered or selected; the 20-tick floor limits how often, not whether. Use buttons, or `off` with an explicit `view.refresh`. |
-| `MTR-V04` | warning | `key:` on an open whose definition reads no `keyed` variable, or before keyed state exists on this build. The key is ignored; the view opens unbound. (Row V5.) |
+| `MTR-0131` (V04) | warning | A key was bound but no keyed variable is read. The binding is retained (§19). |
 
 Existing codes keep their meaning: `MTR-0057` (a bad `view.refresh` parameter), `MTR-0060` (an unknown root, now admitting
 `view`), `MTR-0063` (an undeclared variable in `var:`), `MTR-0073` (a render failure), `MTR-0105` (a static view id that
@@ -1125,7 +1120,7 @@ The SPI works for a second kind **once a verb reaches it**. Getting the right re
 
 | Code on main | Consequence for the build |
 |---|---|
-| `ViewKind` has `render`, `renderAutomatic` and `evaluate`; no separate `deliver` or `reads` member. `ViewScheduler` understands `UNCHANGED`. `PipelineService.buildViews`'s GUI reads are collected before the runtime kind boots. | Don't add parallel scheduler, observer or live `kind.reads(id)`. Register **shadow contributors** at assembly: each produces compiled definitions, read sets (including nonreactive definitions for `readsKeyed`) and a reactive subset for **one** `ReadsIndex`. Diagnose all definitions once; only reactive ones match writes/`var:`. Share `ReadsCollector`, including source metadata. |
+| `ViewKind` has `render`, `renderAutomatic` and `evaluate`; no separate `deliver` or `reads` member. `ViewScheduler` understands `UNCHANGED`. `PipelineService.buildShadow` collects only `GuiReads.of(...)` for the index. | Don't add parallel scheduler, observer or live `kind.reads(id)`. Register **shadow contributors** at assembly: each produces compiled definitions, read sets (including nonreactive definitions for `readsKeyed`) and a reactive subset for **one** `ReadsIndex`. Diagnose all definitions once; only reactive ones match writes/`var:`. Share `ReadsCollector`, including source metadata. |
 | `GuiStack` owns the kind directory and scheduler; `ViewRegistry.begin` replaces **by kind**; `GuiOpener.replace` is what actually pushes history, fires close and releases inputs. `BackViewAction` pops a snapshot and opens by its kind. Having a cross-kind stack does not put a GUI on it when a dialog opens. | Compose the view services once **above** the GUI stack. Each kind receives those services, not another `GuiStack`. Move foreground replacement into a common owner-thread coordinator. The registry remains multi-kind; it is not a map of “the modal”, and predicate candidates must survive a modal transition. |
 | `CloseReason` has `PLAYER`, `ACTION`, `REPLACED`, `QUIT`, silent `REMOVED`. `ViewRegistry.end` currently clears history on non-replacement **only if** no kind remains. `ViewerRecord.end` drops its session values. | Add `EXPIRED` for an instance deadline, not keyed-state TTL. Track history by the foreground navigation chain, independent of predicate records. Snapshot *before* end. Do not synthesize `escape`, copy a live stack's contents, or restore input credentials from a snapshot. |
 | `OpenResult.ok()` means `OPENED`; `OpenRequest.back` is a real gated open. | A successful alternative flow need not open any record. Represent “handled instead” separately; never fabricate `OPENED(null)`. A requesting ECA step only succeeds when its alternative succeeds (park through the existing interpreter, do not block). A Back that did not restore its target retains its snapshot; failure cleanup is conditional on the same navigation epoch. |

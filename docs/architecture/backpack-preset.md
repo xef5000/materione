@@ -209,8 +209,8 @@ they are the model the owner did **not** choose for presets: a recipe expands in
 | S2, a generic key | `preset: {id: materione:backpack, rows: 2, title: "&6Satchel"}` | `mechanics: [backpack]` must load forever as an alias (master §5.5); the editor writes S2 only for new declarations, and an untouched file keeps S1 (§5.6). Two spellings of one thing. |
 
 S1 holds for items because the `mechanics:` list is already "named bundles with parameters" (master §8.1) and the editor's module rows are
-drawn from it (web.md §6). A generic key is still needed for hosts that have no `mechanics:` list (a block, a GUI); that is additive, not
-the backpack's, and its spelling is decided when the first such preset is designed.
+drawn from it (web.md §6). Hosts without `mechanics:` use the proposed `preset: {id, params}` when their resolver lands
+([dialogs.md](dialogs.md) §12.1); the item format does not change.
 
 **(ii) Where definitions live. Answered: L1, a content type, user-extensible (Q2).**
 

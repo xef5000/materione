@@ -457,7 +457,7 @@ Effectively equal across all three: textured unicode glyphs injected into Minecr
 - **Built-in item browser GUI** — all three (`/ia`, `/oraxen inv`, `/nexo inv`), configurable categories/slots/icons/titles; Nexo supports FILE vs DIRECTORY layouts and custom nav/search icons.
   **Materione (M6, #8, as built — runtime-systems §8.3):** `/materione browse [words]` opens `materione:browser`, a `gui` resource in the plugin's own built-in pack (master §7.3), loaded through the normal pipeline and read-only. It shows the packs, then the folders inside a pack (folders under `items/`, `blocks/` and `furnitures/` merged: an author's folder is their category, with no field to label), then the items; a block or furniture is listed as the item that places it. It searches id and plain name (every word must match; the search button asks in chat), and a click hands out one item, a shift-click a stack. `materione.browse` opens it and `materione.browse.get` takes (operators by default, checked on every take). The layout, icons and titles are the shipped GUI's own and are not configurable; a server builds its own browser from the public `content` list source.
 - **Free-form interactive GUI builder** — **none** ship a full DeluxeMenus-style builder. Oraxen and Nexo build GUI *backgrounds* from glyph/font images; the click logic comes from other plugins. ItemsAdder ⚠️ likewise.
-- **Server-side dialogs (1.21+, Nexo-only)** — full wrapper around Mojang's dialog system: `NOTICE`/`CONFIRM`/`LIST`/`MULTI`/`LINK` dialog types; `MESSAGE`/`ITEM` bodies; `TEXT`/`BOOL`/`NUMBER`(slider)/`SINGLE` inputs; static actions (`OPEN_URL`/`RUN_COMMAND`/`SUGGEST_COMMAND`/`CHANGE_PAGE`/`CLIPBOARD`/`SHOW_DIALOG`/`CUSTOM`) + dynamic ones (`DYNAMIC_RUN_COMMAND`/`DYNAMIC_CUSTOM` using input values). Great for NPC forms/admin panels with no client mod.
+- **Server-side dialogs (Java 1.21.6+, Nexo differentiator)** — baseline: five native layouts, text/item bodies, text/bool/slider/single-choice inputs, static click actions and actions using the answers. Materione deliberately routes commands and gated navigation through server flows, not client-side command substitution (owner Q3, [dialogs.md](architecture/dialogs.md) §§4–6); a book page action isn't a modal control.
 
 **🎯 Target spec:** Configurable item browser GUI; **a real interactive GUI/menu builder** (a genuine shared gap — all three punt on this); **server-side dialogs** (Nexo-only, easy differentiator). A GUI builder + dialogs would be a strong open-source differentiator.
 
@@ -549,7 +549,7 @@ Effectively equal across all three: textured unicode glyphs injected into Minecr
 
 ### Nexo
 - **Most modern** — 1.21.4+ ItemModels, full data-component surface (incl. 1.21.11 weapon/kinetic-weapon), display-entity-only furniture.
-- **Server-side dialogs** (1.21+).
+- **Server-side dialogs** (Java 1.21.6+ client feature; capable host required).
 - **Custom paintings** + custom music discs.
 - **Mob armor / saddles / harness** (wolf/horse/llama/nautilus, Happy Ghast).
 - **MultiPack**, S3/PackSquash/obfuscation.

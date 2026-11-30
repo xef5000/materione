@@ -23,7 +23,14 @@ Evidence checked 2026-11-30. “Java dialogs since 1.21.6” is a **client featu
 | Same jar: `DialogScreen.onClose`, `ConfirmationDialog.onCancel`, `NoticeDialog.onCancel`, `CustomAll.createAction`, `ServerboundCustomClickActionPacket` | Escape if enabled invokes the bound cancel action (No on confirmation, the button on notice); it carries no distinct “pressed Escape” bit. `CustomAll` puts input tags into a compound; the packet carries identifier and optional tag. The decoder uses `NbtAccounter(32768,16)` on this line: an accounting quota and depth, **not** a portable wire-byte limit or a hook before Paper decodes. |
 | Paper source `threadedregions/scheduler/EntityScheduler.java`; repo `api.scheduling.SchedulingGateway` | Scheduling is allowed from any thread; entity tasks run on the owning region. If already retired, scheduling can refuse; retirement after acceptance is not permission to run player logic. Use the gateway, no region waiting for another. Event/callback firing thread not assumed. |
 
-**Not verified in a running client/server pair:** container restoration, waiting-screen recovery, prompt focus, supported component styling/fonts, glyph alignment, codec boundary values across supported builds and delivery on native Folia. Row R tests these against [the local probe](../probe.md). Treat the widget fields below as *our contract* mapped by each adapter, not undocumented vanilla defaults or a promise about translated clients. No assumption about a close acknowledgement, an update packet on future clients, or a ViaBackwards translation. No pre-join dialogs: the engine needs a player.
+**Real-client cross-check (Paper 26.1.2-74 + launcher client 26.1.2, local probe):** sent
+`minecraft:dialog show Probe {type:'minecraft:notice',title:'M6 resend probe',inputs:[{type:'minecraft:text',key:'answer',label:'Answer',initial:'seed'}]}`.
+The live `EditBox` read `seed`; setting its value read back `unsent`. Sending the identical command returned its value to `seed`.
+Then opened `guilogic:live`, showed a vanilla notice, and ran `minecraft:dialog clear Probe`: `ContainerScreen → SimpleDialogScreen → ContainerScreen`;
+the client held the **same `ChestMenu` instance** during and after the notice. This tests vanilla presentation, not a Materione dialog,
+server custody, or safe cross-kind replacement. A client preserving a screen isn't a server ownership protocol.
+
+**Not verified in a running client/server pair:** a button entering and leaving the waiting screen (invoking `onClose()` did not exercise that branch), prompt focus, supported component styling/fonts, glyph alignment, codec boundary values across supported builds and delivery on native Folia. Row R tests these against [the local probe](../probe.md). Treat the widget fields below as *our contract* mapped by each adapter, not undocumented vanilla defaults or a promise about translated clients. No assumption about a close acknowledgement, an update packet on future clients, or a ViaBackwards translation. No pre-join dialogs: the engine needs a player.
 
 ## 3. File, frame, offer
 
@@ -172,6 +179,8 @@ Pure compile, hashing, regex compilation, image work and file IO are pipeline wo
 
 On missing capability, report host availability once per applied pack (not an authoring error). After admission, run `fallback:` in the same engine with the admitted binding if supplied; otherwise return `FAILED`, with a short player-facing reason. Propagate actual fallback failure; validate literal fallback cycles and carry a bounded visited-open chain across dynamic opens so a fallback cannot recurse indefinitely. Do not fallback after permission denial, cancellation or partial delivery. Authors can name a different GUI, chat prompt or message. No chest emulation, protocol sniffing or Bedrock detection (Q1/Q2). A server cannot claim modal support merely because its players have a newer client.
 
+The same selection rule applies if the adapter supports dialogs but not a **required** variant: do not show less than the author asked a player to agree to. Missing optional art uses its declared alternative. Preview and `/materione doctor` distinguish “valid on disk” from “showable on this host”.
+
 ## 11. Diagnostics (reserved, not yet emitted)
 
 | Code | Severity | Meaning; recovery |
@@ -293,7 +302,7 @@ Floor fallback belongs to a **1.21.4 harness IT**, not the 26.x visual runner. C
 | Make a branded, navigable screen | Rich CSS layout, images, animation, hover, cursors and navigation | Native controls, server-gated navigation, item sources, a pack-font image body. A browser can design/import a static HTML/CSS header. **Not parity** for live CSS reflow, arbitrary hit regions, animated maps, cursor control or key bindings. Don't fake those with buttons. |
 | Ship and maintain it | Pages/imports; maps with optional generated pack; shader and version limitations per README | Core forms need no custom font, camera lock or map shader. Same staged edits, references, validation and live trace as the rest of the pack. No universal shader-compatibility claim. Wall/fullscreen pixel delivery belongs to #453. |
 
-**HTML is an asset, not a browser in the server.** Store the authored HTML/CSS unchanged (Q8); rasterize in an isolated editor context with scripts, navigation, external network/URLs, forms and active SVG disabled. Allow bounded local pack assets by resolved id; limit pixels, fonts, time and memory. Key the derived PNG by source **and referenced asset bytes, dimensions and rasterizer/profile version**, not just HTML bytes. Stage asset and derivative together. Server verifies provenance/hash at compile, never executes HTML or silently uses stale art; external edits get a targeted “open in studio and regenerate” diagnostic/alt. Deterministic pack bytes for a fixed accepted derivative, not a claim that different browsers produce identical pixels.
+**HTML is an asset, not a browser in the server.** Store the authored HTML/CSS unchanged (Q8); rasterize in an isolated editor context with scripts, navigation, external network/URLs, forms and active SVG disabled. Allow bounded local pack assets by resolved id; limit pixels, fonts, time and memory. Key the derived PNG by source **and referenced asset bytes, dimensions and rasterizer/profile version**, not just HTML bytes. Stage asset and derivative together. Server checks the cache key and raster byte/dimension limits at compile; it cannot attest that pixels match HTML without rendering it. Never execute HTML or silently use stale art; external edits get a targeted “open in studio and regenerate” diagnostic/alt. Deterministic pack bytes for a fixed accepted derivative, not a claim that different browsers produce identical pixels.
 
 ## 15. What changed from #451, and why
 
