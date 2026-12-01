@@ -1489,7 +1489,12 @@ to one.
    Coordinates and angles stay decimal, and an out-of-range angle is rejected at load.
 7. **`chat` says text as the player, and runs a leading slash as a command.** A plain line goes
    through `Player.chat`, which is not rich text (chat is plain). A `/` line uses `performCommand`
-   and fails when the server has no such command, which matches `run_command as: player`.
+   and fails when the server has no such command, which matches `run_command`. **`run_command` fails the
+   same way for every sender** (#507; until then the `console` and `op` senders always reported success):
+   the step fails when the server has no command by that name or the command throws, so a `require`
+   around it takes its `else`. Its success means only that a command was found and ran. Bukkit does not
+   say whether a command did what was meant, so a vanilla command naming a player who is not online
+   still succeeds; a flow that must know the result checks the state the command was meant to change.
 8. **`broadcast` world scope defaults to the event player's world.** A `permission` scope needs a
    `target` at load, because a permission broadcast without a node would be a server broadcast by
    accident.

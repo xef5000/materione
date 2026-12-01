@@ -35,8 +35,8 @@ public final class CommandsRunner {
             if (log == null) {
                 problems.add("no server log");
             } else {
-                if (!log.contains("MATERIONE-OPEN-TREE declared=17 registered=17")) {
-                    problems.add("the COMMANDS event at boot did not register the seventeen declared names (fourteen plus the three qty- commands of #470) from the built "
+                if (!log.contains("MATERIONE-OPEN-TREE declared=18 registered=18")) {
+                    problems.add("the COMMANDS event at boot did not register the eighteen declared names (fourteen, the three qty- commands of #470 and runcheck of #507) from the built "
                             + "registries: " + firstLineWith(log, "MATERIONE-OPEN-TREE"));
                 }
                 // visible: permitted (the default) puts the permission in requires, so a player without it cannot even
@@ -57,6 +57,15 @@ public final class CommandsRunner {
                         || log.contains("times 9")) {
                     problems.add("a number outside its min and max ran the command: "
                             + firstLineWith(log, M + "GRANT"));
+                }
+                // run_command's outcome (#507): a vanilla command that runs and changes nothing succeeds; a command the
+                // server does not have fails, so its require took the else and stopped the flow
+                if (!log.contains(M + "RUNCHECK vanilla-ran") || log.contains(M + "RUNCHECK vanilla-failed")) {
+                    problems.add("a vanilla command that ran and changed nothing did not succeed: "
+                            + firstLineWith(log, M + "RUNCHECK vanilla"));
+                }
+                if (log.contains(M + "RUNCHECK missing-ran")) {
+                    problems.add("run_command succeeded for a command the server does not have");
                 }
                 if (log.contains("MATERIONE-OPEN-TREE reload")) {
                     problems.add("a boot with unchanged content asked for a data reload: "
@@ -86,6 +95,10 @@ public final class CommandsRunner {
 
         // T27: a command with no argument and no gate runs, and its context says who and by which name
         expect(rig, problems, "/discord runs for a player", "dprobe cmd Alice discord", M + "DISCORD Alice label discord");
+
+        // #507: run_command fails the step for a command the server does not have, so require takes its else
+        expect(rig, problems, "run_command fails for a command the server does not have", "dprobe cmd Alice runcheck",
+                M + "RUNCHECK missing-failed");
 
         // the permission is checked first. visible: always keeps the command in the list and refuses with the message
         expect(rig, problems, "visible: always refuses a player without the permission", "dprobe cmd Alice vip",

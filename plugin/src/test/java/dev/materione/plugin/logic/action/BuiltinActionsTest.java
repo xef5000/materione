@@ -27,9 +27,10 @@ import org.junit.jupiter.api.Test;
 
 /**
  * The six M2 actions as typed {@code ActionType}s: each rejects bad parameters when it parses, and
- * runs against a fake context whose player is a recording stand-in (no server). The paths that need
- * live server state (the console dispatcher, the potion effect registry) are covered by the
- * mechanics QA suite and the headless-Paper harness.
+ * runs against a fake context whose player is a recording stand-in (no server); {@code run_command}'s
+ * console is a fake given to its constructor. The paths that need live server state (the real console
+ * dispatcher, the potion effect registry) are covered by the mechanics QA suite and the headless-Paper
+ * harness.
  */
 class BuiltinActionsTest {
 
@@ -59,6 +60,9 @@ class BuiltinActionsTest {
             case "getLocation" -> null;
             case "performCommand" -> {
                 calls.add("command:" + args[0] + ":op=" + op[0]);
+                if (String.valueOf(args[0]).startsWith("boom")) {
+                    throw new IllegalStateException("the command's executor threw");
+                }
                 yield !String.valueOf(args[0]).startsWith("nope");
             }
             case "isOp" -> op[0];
@@ -187,6 +191,51 @@ class BuiltinActionsTest {
             assertThat(action.execute(parsed, recorded.context()).isOk()).isTrue();
             assertThat(recorded.calls).containsExactly("command:gamemode creative:op=true");
             assertThat(recorded.op[0]).isFalse();
+        }
+
+        @Test
+        void anOpCommandTheServerDoesNotHaveFailsAndStillRestoresTheRights() {
+            var recorded = new Recorded();
+            var missing = action.parse(reader(params("command", "nope now", "as", "op")));
+
+            assertThat(action.execute(missing, recorded.context()))
+                    .isEqualTo(ActionOutcome.failed("player has no command 'nope now'"));
+            assertThat(recorded.op[0]).isFalse();
+
+            var throwing = action.parse(reader(params("command", "boom", "as", "op")));
+            assertThat(action.execute(throwing, recorded.context()))
+                    .isEqualTo(ActionOutcome.failed("command 'boom' failed: the command's executor threw"));
+            assertThat(recorded.op[0]).isFalse();
+        }
+
+        @Test
+        void aPlayerCommandThatThrowsFailsInsteadOfThrowing() {
+            var recorded = new Recorded();
+            var throwing = action.parse(reader(params("command", "boom ${player.name}", "as", "player")));
+
+            assertThat(action.execute(throwing, recorded.context()))
+                    .isEqualTo(ActionOutcome.failed("command 'boom Alex' failed: the command's executor threw"));
+        }
+
+        @Test
+        void aConsoleCommandSucceedsOnlyWhenTheServerFindsItAndFailsWhenItThrows() {
+            var dispatched = new ArrayList<String>();
+            var console = new RunCommandAction(command -> {
+                dispatched.add(command);
+                if (command.startsWith("boom")) {
+                    throw new IllegalStateException("unhandled exception executing command");
+                }
+                return !command.startsWith("nope");
+            });
+            var context = new Recorded().context();
+
+            assertThat(console.execute(console.parse(reader(params("command", "/say ${player.name}"))), context))
+                    .isEqualTo(ActionOutcome.OK);
+            assertThat(console.execute(console.parse(reader(params("command", "nope now"))), context))
+                    .isEqualTo(ActionOutcome.failed("the server has no command 'nope now'"));
+            assertThat(console.execute(console.parse(reader(params("command", "boom", "as", "console"))), context))
+                    .isEqualTo(ActionOutcome.failed("command 'boom' failed: unhandled exception executing command"));
+            assertThat(dispatched).containsExactly("say Alex", "nope now", "boom");
         }
 
         @Test

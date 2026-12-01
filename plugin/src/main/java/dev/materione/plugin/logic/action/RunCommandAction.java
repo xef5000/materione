@@ -16,6 +16,7 @@ import dev.materione.api.registry.SelfDescription;
 import dev.materione.plugin.logic.support.ResolvedText;
 import java.util.List;
 import java.util.concurrent.CompletionStage;
+import java.util.function.BooleanSupplier;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 
@@ -26,6 +27,10 @@ import org.bukkit.entity.Player;
  * <p>The thread depends on the sender (logic.md §16): the console may touch any region, so it runs
  * on the {@link Threading#GLOBAL} thread; {@code as: player|op} executes as the player and so runs
  * in the player's region. The type's headline {@link #threading()} is the console default.
+ *
+ * <p>The step fails when the server has no command by that name, or when the command throws, whoever sends it, so a
+ * {@code require} around it takes its {@code else}. Success means only that a command was found and ran: Bukkit does not
+ * report whether a command did what was meant, so a vanilla command naming a player who is not online still succeeds.
  */
 public final class RunCommandAction implements ActionType<RunCommandAction.Params> {
 
@@ -35,6 +40,24 @@ public final class RunCommandAction implements ActionType<RunCommandAction.Param
     /** The parsed step. */
     public record Params(TemplateText command, Sender sender) {}
 
+    /** Runs a command line as the console; true when the server found a command for it. */
+    @FunctionalInterface
+    public interface Console {
+        boolean dispatch(String command);
+    }
+
+    private final Console console;
+
+    /** The action on the server's own console. */
+    public RunCommandAction() {
+        this(command -> Bukkit.dispatchCommand(Bukkit.getConsoleSender(), command));
+    }
+
+    /** The action on a given console (tests). */
+    public RunCommandAction(Console console) {
+        this.console = console;
+    }
+
     @Override
     public String id() {
         return "run_command";
@@ -43,7 +66,8 @@ public final class RunCommandAction implements ActionType<RunCommandAction.Param
     @Override
     public ActionDescription describe() {
         return new ActionDescription(new SelfDescription("Run command",
-                "Runs a server command; %player% and ${...} are filled in",
+                "Runs a server command; %player% and ${...} are filled in. Fails when the server has no such command "
+                        + "or it throws; success means it ran, not that it changed anything",
                 List.of(
                         new ParameterSchema("command", ParameterType.STRING, true, null,
                                 "Command without the leading slash", null, null).acceptingExpression(),
@@ -74,26 +98,32 @@ public final class RunCommandAction implements ActionType<RunCommandAction.Param
         String rendered = params.command().render(context);
         String command = rendered.startsWith("/") ? rendered.substring(1) : rendered;
         if (params.sender() == Sender.CONSOLE) {
-            Bukkit.dispatchCommand(Bukkit.getConsoleSender(), command);
-            return ActionOutcome.OK;
+            return outcome(rendered, "the server has no command '", () -> console.dispatch(command));
         }
         Player player = context.facet(Facets.PLAYER).orElse(null);
         if (player == null) {
             return ActionOutcome.failed("event has no player");
         }
         if (params.sender() == Sender.PLAYER) {
-            return player.performCommand(command)
-                    ? ActionOutcome.OK
-                    : ActionOutcome.failed("player has no command '" + rendered + "'");
+            return outcome(rendered, "player has no command '", () -> player.performCommand(command));
         }
         boolean previousOp = player.isOp();
         try {
             player.setOp(true);
-            player.performCommand(command);
+            return outcome(rendered, "player has no command '", () -> player.performCommand(command));
         } finally {
             player.setOp(previousOp);
         }
-        return ActionOutcome.OK;
+    }
+
+    /** {@code OK} when the command was found and ran; a failure naming the command otherwise. */
+    private static ActionOutcome outcome(String rendered, String missing, BooleanSupplier run) {
+        try {
+            return run.getAsBoolean() ? ActionOutcome.OK : ActionOutcome.failed(missing + rendered + "'");
+        } catch (RuntimeException failure) {
+            String reason = failure.getMessage() == null ? failure.getClass().getSimpleName() : failure.getMessage();
+            return ActionOutcome.failed("command '" + rendered + "' failed: " + reason);
+        }
     }
 
     @Override
