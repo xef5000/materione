@@ -22,14 +22,24 @@ final class CompileContext {
     final CompileEnvironment environment;
     /** Whether diagnostics point at a field of the resource; false for rules generated from mechanics. */
     final boolean targets;
+    /**
+     * The typed arguments the resource declares, name to type (a command's {@code args:}, a GUI's {@code open.args}),
+     * so the check for player text in a console command knows which are text (logic.md section 46). Empty when none.
+     */
+    final java.util.Map<String, String> arguments;
     final List<Diagnostic> problems = new ArrayList<>();
     /** Steps skipped so far; a {@code require} compares it before and after its body to fail closed. */
     int skippedSteps;
 
     CompileContext(NamespacedId owner, LogicLookup lookup, boolean targets) {
+        this(owner, lookup, targets, java.util.Map.of());
+    }
+
+    CompileContext(NamespacedId owner, LogicLookup lookup, boolean targets, java.util.Map<String, String> arguments) {
         this.owner = owner;
         this.lookup = lookup;
         this.targets = targets;
+        this.arguments = arguments == null ? java.util.Map.of() : java.util.Map.copyOf(arguments);
         this.environment = CompileEnvironment.of(owner.namespace(), lookup::variable);
     }
 

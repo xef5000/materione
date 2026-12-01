@@ -158,6 +158,10 @@ public interface LogicAuthoringApi {
      * declarations: it is how a transaction's dry run shows the check the pack as the list leaves it, so a variable
      * an earlier operation declares is not reported as undeclared (codemode.md section 10). Null leaves the
      * server's view.
+     *
+     * <p>{@code arguments} are the typed arguments the resource declares, name to type ({@link DeclaredArguments}): a
+     * command's {@code args:} or a GUI's {@code open.args}. They tell the check for player text in a console command
+     * (logic.md section 46) which {@code args.*} and {@code view.args.*} are text a player typed. Empty when none.
      */
     record LogicDraft(
             String pack,
@@ -167,17 +171,32 @@ public interface LogicAuthoringApi {
             String trigger,
             String host,
             java.util.function.Function<dev.materione.api.NamespacedId,
-                    java.util.Optional<dev.materione.api.logic.variable.VariableDeclaration>> variables) {
+                    java.util.Optional<dev.materione.api.logic.variable.VariableDeclaration>> variables,
+            Map<String, String> arguments) {
 
         public LogicDraft {
             behavior = behavior == null ? List.of() : List.copyOf(behavior);
             flows = unmodifiable(flows);
+            arguments = unmodifiable(arguments);
+        }
+
+        /** A draft that declares no typed arguments. */
+        public LogicDraft(
+                String pack,
+                String resourceId,
+                List<Object> behavior,
+                Map<String, Object> flows,
+                String trigger,
+                String host,
+                java.util.function.Function<dev.materione.api.NamespacedId,
+                        java.util.Optional<dev.materione.api.logic.variable.VariableDeclaration>> variables) {
+            this(pack, resourceId, behavior, flows, trigger, host, variables, Map.of());
         }
 
         /** A draft with no host and the server's own variable view. */
         public LogicDraft(
                 String pack, String resourceId, List<Object> behavior, Map<String, Object> flows, String trigger) {
-            this(pack, resourceId, behavior, flows, trigger, null, null);
+            this(pack, resourceId, behavior, flows, trigger, null, null, Map.of());
         }
     }
 

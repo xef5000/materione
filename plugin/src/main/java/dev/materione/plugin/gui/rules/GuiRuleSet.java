@@ -85,7 +85,9 @@ public final class GuiRuleSet {
         if (rules.isEmpty()) {
             return new Compiled(EMPTY, List.of());
         }
-        ParsedRules parsed = FlowCompiler.compile(owner, rules.behavior(), rules.flows(), lookup);
+        // a GUI's view.args are its open: block's typed arguments, checked against their types at every open
+        ParsedRules parsed = FlowCompiler.compile(owner, rules.behavior(), rules.flows(), lookup,
+                dev.materione.plugin.commands.OpenPlan.declared(rules.open()));
         return new Compiled(new GuiRuleSet(parsed.rules()), parsed.problems());
     }
 

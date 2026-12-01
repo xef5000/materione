@@ -10,4 +10,4 @@ coinpay-raw:
   do:
     - take_money: {amount: "${args.amount}", currency: economy:coins}
     - give_money: {amount: "${args.amount}", currency: economy:coins, target: {arg: to}}
-    - run_command: "say MATERIONE-ECON-RAW ${player.name} to ${args.to} amount ${args.amount}"
+    - run_command: {command: "say MATERIONE-ECON-RAW ${player.name} to ${args.to} amount ${args.amount}", trusted_text: true}

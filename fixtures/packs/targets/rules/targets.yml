@@ -9,8 +9,8 @@ targets:
       - require:
           - message: {text: "hello from ${player.name}", target: {arg: to}}
         else:
-          - run_command: "say MATERIONE-TARGETS-MESSAGE-REFUSED ${args.to}"
-      - run_command: "say MATERIONE-TARGETS-MESSAGE-OK ${player.name} to ${args.to}"
+          - run_command: {command: "say MATERIONE-TARGETS-MESSAGE-REFUSED ${args.to}", trusted_text: true}
+      - run_command: {command: "say MATERIONE-TARGETS-MESSAGE-OK ${player.name} to ${args.to}", trusted_text: true}
   behavior:
     # the bleed of benchmark task T01: a wither effect on the entity that was struck
     - id: bleed

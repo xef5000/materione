@@ -725,6 +725,16 @@ public final class DiagnosticCodes {
             new DiagnosticCode("MTR-0131", Severity.WARN, "A view.open bound a key to a view that reads no keyed variable");
 
     /**
+     * A console or {@code op} command inserts text a player controls (logic.md section 46): a {@code string} argument,
+     * a view's arguments or key, a {@code string} variable, a dialog input. The command runs with permissions the
+     * player does not have, so the player controls part of it. The step still runs; {@code trusted_text: true} on it
+     * says the author checked the command and silences the warning, and {@code word(...)} inserts a single word.
+     * Reported at load, at the step.
+     */
+    public static final DiagnosticCode PLAYER_TEXT_IN_COMMAND =
+            new DiagnosticCode("MTR-0139", Severity.WARN, "A console or op command inserts text a player controls");
+
+    /**
      * A {@code template:} chain loops back on itself: a template or an item (an item may be the template of
      * another item, plugin.md section 3.1) is reached twice while resolving. Every resource whose chain meets
      * the loop is quarantined; nothing else is affected.
@@ -875,7 +885,8 @@ public final class DiagnosticCodes {
             TIMER_BUDGET_EXCEEDED,
             TIMER_FANOUT_OVERLOADED,
             VIEW_KEYS_OVERFLOW,
-            VIEW_KEY_UNREAD);
+            VIEW_KEY_UNREAD,
+            PLAYER_TEXT_IN_COMMAND);
 
     private DiagnosticCodes() {}
 

@@ -218,6 +218,25 @@ class BuiltinActionsTest {
         }
 
         @Test
+        void aWordThatIsNotOneSafeWordFailsTheStepBeforeTheCommandIsSent() {
+            var dispatched = new ArrayList<String>();
+            var console = new RunCommandAction(command -> dispatched.add(command));
+            var word = new dev.materione.plugin.logic.function.WordFunction();
+            var expressions = dev.materione.behavior.logic.EngineExpressions.with(
+                    name -> name.equals("word") ? java.util.Optional.of(word) : java.util.Optional.empty());
+            var parsed = console.parse(ParamReader.of(params("command", "kick ${word(args.who)}"), expressions));
+
+            var alex = new MapLogicContext(Map.of("args", Map.of("who", "Alex")));
+            assertThat(console.execute(parsed, alex)).isEqualTo(ActionOutcome.OK);
+            for (String who : List.of("@a", "Alex Steve", "-s")) {
+                var context = new MapLogicContext(Map.of("args", Map.of("who", who)));
+                // the engine turns the throw into a failed step (logic.md section 46): the command is never sent
+                assertThatThrownBy(() -> console.execute(parsed, context)).as(who).isInstanceOf(RuntimeException.class);
+            }
+            assertThat(dispatched).containsExactly("kick Alex");
+        }
+
+        @Test
         void aConsoleCommandSucceedsOnlyWhenTheServerFindsItAndFailsWhenItThrows() {
             var dispatched = new ArrayList<String>();
             var console = new RunCommandAction(command -> {

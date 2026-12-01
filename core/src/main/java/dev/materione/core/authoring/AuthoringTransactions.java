@@ -1226,7 +1226,8 @@ final class AuthoringTransactions {
                 var draft = new LogicDraft(plan.pack, resource.getKey(),
                         behavior instanceof List<?> list ? (List<Object>) list : List.of(),
                         flows instanceof Map<?, ?> map ? LosslessYaml.stringKeyed(map) : Map.of(),
-                        null, host, staging == null ? null : this::variable);
+                        null, host, staging == null ? null : this::variable,
+                        dev.materione.api.logic.DeclaredArguments.of(resource.getValue()));
                 var result = api.logic().validate(draft);
                 out.addAll(result.ok() ? result.value() : result.diagnostics());
             }

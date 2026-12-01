@@ -98,6 +98,22 @@ public record OpenPlan(
     }
 
     /**
+     * The block's typed arguments, name to type, as the check for player text in a console command reads them (logic.md
+     * section 46): every value is checked against its type before a run sees it.
+     */
+    public static java.util.Map<String, String> declared(OpenSpec spec) {
+        var types = new java.util.LinkedHashMap<String, String>();
+        if (spec != null) {
+            for (var arg : spec.args()) {
+                if (arg.name() != null && arg.type() != null) {
+                    types.put(arg.name(), arg.type());
+                }
+            }
+        }
+        return types;
+    }
+
+    /**
      * Compiles a names, arguments and gate block wherever it lives (logic.md §40): a GUI's {@code open:} block under
      * {@code gui.opening}, or a command document's own keys under {@code command.run}. The two differ only in the
      * trigger the requirement and the deny steps are checked under, and in where a problem says the block sits.
@@ -135,7 +151,7 @@ public record OpenPlan(
         }
         Rule deny = null;
         if (!spec.deny().isEmpty() && lookup != null) {
-            ParsedRules parsed = FlowCompiler.denied(owner, trigger, spec.deny(), flows, lookup, section);
+            ParsedRules parsed = FlowCompiler.denied(owner, trigger, spec.deny(), flows, lookup, section, declared(spec));
             problems.addAll(parsed.problems());
             deny = parsed.rules().isEmpty() ? null : parsed.rules().get(0);
         }

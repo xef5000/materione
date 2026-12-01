@@ -2,6 +2,7 @@ package dev.materione.plugin.logic.function;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import dev.materione.api.logic.ExpressionFunction;
 import dev.materione.api.logic.Facets;
@@ -331,6 +332,17 @@ class BuiltinFunctionsTest {
 
         for (ExpressionFunction function : all) {
             for (Object value : wrong) {
+                if (function instanceof dev.materione.api.logic.SafeInCommands) {
+                    // its promise is a safe value or a refusal (logic.md section 46), which fails the step inserting it
+                    assertThatCode(() -> {
+                        try {
+                            function.call(Arrays.asList(value, value), EMPTY);
+                        } catch (IllegalArgumentException refused) {
+                            // the one failure the engine contains
+                        }
+                    }).as(function.id() + " with " + value).doesNotThrowAnyException();
+                    continue;
+                }
                 assertThatCode(() -> function.call(Arrays.asList(value, value), EMPTY))
                         .as(function.id() + " with " + value)
                         .doesNotThrowAnyException();
@@ -339,11 +351,32 @@ class BuiltinFunctionsTest {
     }
 
     @Test
-    void theBuiltInSetIsTheTwentyTheDesignNamesPlusTheThreeClockFunctions() {
+    void wordReturnsOneSafeWordAndFailsOnAnythingThatCouldChangeACommand() {
+        var word = new dev.materione.plugin.logic.function.WordFunction();
+        assertThat(word).isInstanceOf(dev.materione.api.logic.SafeInCommands.class);
+        for (String fine : List.of("Alex", "qvmx3e2g05", "minecraft:diamond", "a.b-c_d", "_hidden", "7")) {
+            assertThat(word.call(List.of(fine), null)).as(fine).isEqualTo(fine);
+        }
+        assertThat(word.call(List.of(5d), null)).isEqualTo("5");
+        for (String bad : List.of("", "two words", "@a", "@e[type=player]", "-s", "/op", "x;y", "a\nb", "é",
+                "x".repeat(129), ".hidden", ":id")) {
+            assertThatThrownBy(() -> word.call(List.of(bad), null)).as(bad)
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .satisfies(failure -> {
+                        if (bad.length() > 1) {
+                            assertThat(failure.getMessage()).doesNotContain(bad); // player text is not repeated
+                        }
+                    });
+        }
+        assertThat(word.call(List.of("x".repeat(128)), null)).isEqualTo("x".repeat(128));
+    }
+
+    @Test
+    void theBuiltInSetIsTheTwentyTheDesignNamesPlusTheThreeClockFunctionsAndWord() {
         assertThat(BuiltinLogic.functions().stream().map(ExpressionFunction::id).collect(Collectors.toSet()))
                 .containsExactlyInAnyOrder(
                         "contains", "equals_ignore_case", "starts_with", "ends_with", "matches", "length",
-                        "lower", "upper", "trim", "is_number", "is_player", "number", "round", "floor", "ceil",
+                        "lower", "upper", "trim", "word", "is_number", "is_player", "number", "round", "floor", "ceil",
                         "min", "max", "abs", "random", "format_number",
                         "now", "today", "format_duration");
     }

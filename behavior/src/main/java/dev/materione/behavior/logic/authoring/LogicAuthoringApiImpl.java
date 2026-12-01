@@ -165,7 +165,7 @@ public final class LogicAuthoringApiImpl implements LogicAuthoringApi {
         List<Object> behavior = withTrigger(draft.behavior(), draft.trigger());
         Map<String, Object> flows = draft.flows().isEmpty() ? null : draft.flows();
         LogicLookup view = draft.variables() == null ? lookup : new VariableOverlayLookup(lookup, draft.variables());
-        ParsedRules parsed = FlowCompiler.compile(owner, behavior, flows, view);
+        ParsedRules parsed = FlowCompiler.compile(owner, behavior, flows, view, draft.arguments());
         if (draft.host() == null || draft.host().isBlank()) {
             return ApiResult.ok(parsed.problems());
         }
@@ -245,11 +245,13 @@ public final class LogicAuthoringApiImpl implements LogicAuthoringApi {
         NamespacedId owner = NamespacedId.of(loaded.pack(), loaded.resourceId());
         Map<String, Object> resource = loaded.resource();
         if (loaded.path().startsWith(COMMAND_FOLDER)) {
-            // a command's flow is its do:, compiled as the runtime compiles it (logic.md section 40)
-            return FlowCompiler.document(owner, COMMAND_TRIGGER, resource.get("do"), resource.get("flows"), lookup)
-                    .problems();
+            // a command's flow is its do:, compiled as the runtime compiles it (logic.md section 40), with the
+            // document's own keys (its throttle and its typed args)
+            return FlowCompiler.document(owner, COMMAND_TRIGGER, resource.get("do"), resource.get("flows"), resource,
+                    lookup).problems();
         }
-        return FlowCompiler.compile(owner, resource.get("behavior"), resource.get("flows"), lookup).problems();
+        return FlowCompiler.compile(owner, resource.get("behavior"), resource.get("flows"), lookup,
+                dev.materione.api.logic.DeclaredArguments.of(resource)).problems();
     }
 
     // ------------------------------------------------------------------

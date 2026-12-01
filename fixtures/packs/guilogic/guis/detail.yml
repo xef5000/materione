@@ -31,6 +31,7 @@ detail:
       do:
         - run_command:
             command: "say MATERIONE-GUILOGIC-OPEN ${view.id} item=${view.args.item} from=${view.args.from}"
+            trusted_text: true
             as: console
         - message: "<aqua>Detail of ${view.args.item}"
     - on: gui.click

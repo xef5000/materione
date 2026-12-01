@@ -31,4 +31,4 @@ kvpoke:
     - {name: trade, type: string}
   do:
     - view.refresh: {key: "${args.trade}"}
-    - run_command: "say MATERIONE-KEYEDVIEWS-POKE ${args.trade}"
+    - run_command: {command: "say MATERIONE-KEYEDVIEWS-POKE ${args.trade}", trusted_text: true}

@@ -60,6 +60,18 @@ public final class FlowCompiler {
     }
 
     /**
+     * As {@link #compile(NamespacedId, Object, Object, LogicLookup)} for a resource that declares typed arguments (a
+     * GUI's {@code open.args}, {@code DeclaredArguments}): they tell the check for player text in a console command which
+     * {@code args.*} and {@code view.args.*} are text (logic.md section 46).
+     *
+     * @param arguments the declared arguments, name to type; empty for none
+     */
+    public static ParsedRules compile(
+            NamespacedId owner, Object behavior, Object flows, LogicLookup lookup, Map<String, String> arguments) {
+        return compile(new CompileContext(owner, lookup, true, arguments), behavior, flows);
+    }
+
+    /**
      * Compiles one condition outside a rule: a GUI layer's {@code visible_if} (logic.md §6.3). It takes the
      * same shapes a {@code require} or {@code if} takes (an expression, a predicate, a composite), and its
      * {@code ${root}} paths are checked against {@code roots} (null checks nothing). Pure, like {@link #compile}.
@@ -194,7 +206,16 @@ public final class FlowCompiler {
     /** As {@link #denied(NamespacedId, String, Object, Object, LogicLookup)} for a gate that lives in {@code section}. */
     public static ParsedRules denied(
             NamespacedId owner, String trigger, Object steps, Object flows, LogicLookup lookup, String section) {
-        var context = new CompileContext(owner, lookup, true);
+        return denied(owner, trigger, steps, flows, lookup, section, Map.of());
+    }
+
+    /**
+     * As {@link #denied(NamespacedId, String, Object, Object, LogicLookup, String)} with the typed arguments the gate's
+     * command declares, for the check for player text in a console command (logic.md section 46).
+     */
+    public static ParsedRules denied(NamespacedId owner, String trigger, Object steps, Object flows, LogicLookup lookup,
+            String section, Map<String, String> arguments) {
+        var context = new CompileContext(owner, lookup, true, arguments);
         Optional<EventSelector> selector = lookup.selector(trigger);
         if (selector.isEmpty()) {
             return ParsedRules.empty();
@@ -244,12 +265,15 @@ public final class FlowCompiler {
      * The one rule compiler reads them as it does for a rule, so the same values mean the same, and a bad
      * {@code per:} or a bad step of {@code on_cooldown} is reported with the problems of any rule.
      *
-     * @param throttle the throttle keys as written, by key; keys outside the four are ignored
+     * <p>The document's typed {@code args:} are read from the same map, so the check for player text in a console command
+     * knows which arguments are text (logic.md section 46).
+     *
+     * @param throttle the document's keys as written, by key: the throttle keys and {@code args}; others are ignored
      */
     public static ParsedRules document(
             NamespacedId owner, String trigger, Object steps, Object flows, Map<String, Object> throttle,
             LogicLookup lookup) {
-        var context = new CompileContext(owner, lookup, true);
+        var context = new CompileContext(owner, lookup, true, dev.materione.api.logic.DeclaredArguments.of(throttle));
         var entry = new java.util.LinkedHashMap<String, Object>();
         entry.put("id", owner.toString());
         entry.put("on", trigger);
