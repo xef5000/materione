@@ -96,7 +96,7 @@ Action         = registry entry + params         // shared across all content ty
 ### 2.2 Context object
 
 Every event delivers one **context record**: `{player?, location?, item?, block?, furniture?,
-menu?, dialog?, vars}`. Actions read context; expressions read context variables
+view?, vars}`. Actions read context; expressions read context variables
 (`player.xp`, `item.durability`, `server.online`). The context schema is versioned; addon
 actions get the same core plus type-specific fields.
 
@@ -548,12 +548,12 @@ deposited into the viewer's inventory, and it refuses every move a window must n
 `/materione give <id> [player] [amount]` rides it as a command; the in-game browser (§8.3)
 is the other built-in surface. MenuDefinition will render author menus through this same kit.
 
-### 8.2 Dialogs (1.21+ server-side)
+### 8.2 Dialogs (Java 1.21.6+ client feature)
 
-Thin, faithful wrapper over the vanilla dialog system (NOTICE/CONFIRM/LIST/MULTI/LINK;
-message/item bodies; text/bool/number/single inputs; static + dynamic actions), with inputs
-flowing into ECA `dialog.submit` events. Dialog definitions are content resources like any
-other — referencable from menus, items, furniture, NPCs.
+[Design, not built](dialogs.md): `dialog` is an opened view kind. Inline screens and typed, validated
+`dialog.submit` events on their own host use the one pipeline and engine; commands and nested gated
+navigation are server flows, not input-interpolated client commands. The server needs a capable adapter
+to show a dialog, not to load or edit it. See views.md §20 for the GUI hand-off.
 
 ### 8.3 The in-game content browser (M6, #8)
 

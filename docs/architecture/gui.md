@@ -1273,6 +1273,10 @@ Each one is reversible by the owner.
 
 ## 11. The open canvas (#274) — design approved by the owner; built (#276, #277, #278)
 
+**Proposed shared asset source (#6, not built):** [dialogs.md](dialogs.md) §14 specifies stored
+HTML/CSS with a derived browser raster for GUI artwork as well as native dialog bodies. This feeds
+the existing glyph pipeline; it is not a second GUI layout language or a server browser.
+
 > **Status.** Approved by the owner on 2026-11-05. It replaces the bounded canvas of §1, the starter GUI
 > of §6 and the full-screen flatten of §4 step 1 **as each issue lands**: #275 (research), #276
 > (compiler), #277 (studio), #278 (starter, showcase, panel corners; **landed**, §11.6). Until an issue lands, the
@@ -2190,4 +2194,3 @@ jar this machine lacks, can add.
 
 None. All owner questions are answered (§12.13) and the design is merged (#287). Row A (#293, the owner's hopper and dispenser
 sheets) and row B (#296, the user's own jar) are open implementation rows, not design questions (§12.10).
-

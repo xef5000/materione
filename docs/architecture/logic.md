@@ -2268,7 +2268,7 @@ Where §4.2 and §9 left a choice open, these are the choices. Each is reversibl
     player's open viewer records, read through the `GuiBridge` the `gui.*` actions use (§21), so
     `plugin.logic.condition` never depends on `plugin.gui`. Before the runtime binds, and in tests,
     `OpenViews.none()` answers "nothing open", so the condition is false and never throws. It reads the session store
-    rather than the `GuiSession` facet so that it answers from any trigger, not only inside a GUI's own rules. An id names a pack's view, so it is written qualified (`shop:menu`); a bare name means that name in the pack of the resource that wrote the condition (V2-3, views.md §18.2); `kind:` narrows by view kind, so a GUI and a dialog over it are both "in a view" and either satisfies the condition. (The old rule was a bare id meaning
+    rather than the `GuiSession` facet so that it answers from any trigger, not only inside a GUI's own rules. An id names a pack's view, so it is written qualified (`shop:menu`); a bare name means that name in the pack of the resource that wrote the condition (V2-3, views.md §18.2); `kind:` narrows by view kind. A dialog opened over a GUI holds the GUI rather than closing it, so both are in view; `in_view` says that a record is attached, not that the client is showing it (proposed, views.md §20). (The old rule was a bare id meaning
     `materione:`, as for every Materione name.)
 
 11. **Conditions run on the player's thread, and none declares a thread.** A predicate reads live player and world
@@ -3056,7 +3056,10 @@ Where the design left a choice open, these are the choices. Each is reversible b
 
 **Seams and what is deferred**
 
-19. **Dialogs (#6)** add an `InputMethod` with `closesWindow` false. Nothing else changes.
+19. **Dialogs (#6, design)** add an `InputMethod` with `closesWindow` false. Asking holds the GUI instead of hiding it
+    (views.md §20): its items stay in their slots, the server refuses clicks on it while the question is up, and the parked run
+    resumes on the same window. A question is not a normal `view.open`, because the parked run needs its original instance
+    ([dialogs.md](dialogs.md) §7.3).
 20. **Vocabulary.** Neither input methods nor the `takesElse` flag are in the vocabulary yet. The node inspector (#224)
     is where the Logic tab reads both. *Closed in §31 (decisions 17 to 19).*
 21. **Verification.** Headless: the engine (`PromptStepTest`), the registry (`PromptServiceTest`, `PromptActionTest`), the

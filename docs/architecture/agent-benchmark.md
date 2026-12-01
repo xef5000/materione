@@ -556,14 +556,7 @@ document of three lines (logic.md §40); the program type-checks, stages and rep
 
 ### T28 Rules on first join — Fail (VIEW)
 
-```ts
-const accepted = p.variables.create("rules_accepted", { scope: "player", type: "boolean", default: false });
-const rules = p.dialogs.create("rules", { title: "Server rules", body: ["Be kind.", "No cheating."],     // ✗ 'dialogs' (#6) [VIEW]
-  buttons: [ { label: "Accept", do: [ m.actions.setVar(accepted, { op: "set", value: true }) ] },
-             { label: "Leave",  do: [ m.actions.runCommand({ command: "kick %player% Rules declined", as: "console" }) ] } ] });
-p.rules.create("rules_gate", { on: m.triggers.playerJoin, if: m.conditions.var(accepted, "==", false),   // passes since #327
-  do: [ m.actions.dialogOpen(rules) ] });
-```
+The failing fixture still names the non-existent `p.dialogs` and `dialogOpen`. The proposed replacement program is in [dialogs.md](dialogs.md) section 12.2: a declared player variable, a join rule that puts a player who has not accepted into spectator and opens the dialog with `viewOpen`, and two host-local `dialogSubmit` rules (Accept returns the player to survival, Leave kicks). It needs no server configuration. Do not mark the task passing until the generated SDK, staged operations and server dry-run agree (row K); player-visible admission is a separate acceptance test.
 
 ### T29 Forge — Pass
 

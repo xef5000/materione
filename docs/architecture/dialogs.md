@@ -1,818 +1,790 @@
 # Server-side dialogs — design (#6, M6)
 
-> **Status.** Design, for review on the PR that adds it (`Refs #6`). Nothing here is built. The owner questions are in §16; the
-> decisions this design takes are reversible by the owner and are listed in §15. §14 measures the design against the
-> competitor the owner named, mcgui.
+> **Status.** Design, for review on #505 (`Refs #6`). Only row G is built (the `OpenGate` extraction, #479); nothing else here
+> exists yet. This document replaces the first dialog design (#451, 2026-11-19), which was written before the view runtime
+> existed. That runtime is now built: [views.md](views.md) §§16–19 record rows V0 to V5, and views.md §20 holds the part of this
+> design that belongs to every view kind, not to dialogs alone. The owner's answers to #451 all stand (§16.1). The owner reviewed
+> this design on 2026-11-30 and decided three points (§16.2): a dialog opened over a GUI keeps the GUI; T28 needs no server
+> configuration; and player text inside console commands is a warning with an opt-in, owned by #508.
 >
-> **Scope.** The `dialog` content type: a faithful wrapper over the vanilla dialog screen (Java Edition 1.21.6+), its file format,
-> kinds, bodies, inputs and buttons; how a submission enters the logic engine as the `dialog.submit` trigger; how the server treats
-> the client as untrusted; how dialogs open from logic, commands, GUIs and items; capability gating on the 1.21.4 floor; Folia
-> threading; the studio; the code-mode SDK; diagnostics; tests and implementation rows. It refines
-> [`runtime-systems.md`](runtime-systems.md) §8.2 and owns the M6 roadmap bullet "server-side dialogs".
+> **Scope.** The `dialog` content type: the native Java Edition dialog screen (a client feature since 1.21.6), its file format,
+> layouts, bodies, inputs and buttons; how a press of a button reaches the logic engine as `dialog.submit`; how the server treats
+> every reply as untrusted input; how dialogs open, refresh and sit over GUIs; capability gating on the 1.21.4 floor; threads
+> and Folia; the studio and presets; the code-mode SDK and benchmark T28; diagnostics; tests, QA and implementation rows.
 >
-> Traceability: files canonical (D1) — a dialog is a YAML document, nothing else; one behavior system (D4) — a button runs the same
-> flows an item or a GUI runs, and a submission is a trigger of the one engine; registries with self-description (D5) — the type's
-> schema is the one source for the parser, the studio, validation and the SDK; one pipeline (D6) — the studio writes files, the
-> pipeline compiles and applies them; Folia-native (D8) — every firing and every send crosses the thread gateway; the 1.21.4 floor
-> (D10) — dialogs are a capability, not a floor bump; primitives, not features (D12) — a dialog is a **view kind** over state
-> ([`primitives.md`](primitives.md) §5.3, #335), not a dialog system; code mode (D13) — the SDK surface is generated, never written.
+> **Traceability.** Files are canonical (D1, D2): a dialog is a YAML document. Art compiles into the resource pack and interaction
+> into the live shadow (D3, D6). A dialog uses the existing behavior engine, trigger filters, variable stores, list sources and
+> open gate (D4, D12). The registry describes the dialog type down to its nested widgets, so the editor and the SDK need no
+> hand-written code (D5, D13). Every firing and every send crosses the thread gateway (D8). Dialogs are a capability on the 1.21.4
+> floor, not a version bump (D10). No new editor endpoint, Worker or public view SPI (D11).
 
 ---
 
-## 1. Goals and non-goals
+## 1. What an author gets
 
-**Goals.**
+A player reads a notice, types text, picks an option, moves a slider and presses a button, on a native screen, with no client
+mod. The author writes one file per dialog: what it shows, the values it can return, and the rules that react to a press. A
+rule can open the same dialog for another player (`target:`), bind it to a key so two players' dialogs read the same state
+(`key:`), or use the answer to open a GUI. A plain notice needs no resource pack and no rule. A rich header image comes through
+the resource pack, and a trade through the custody primitive; neither changes the dialog engine.
 
-| # | Goal | Traces to |
-|---|---|---|
-| G1 | Every vanilla dialog kind, body, input and client action is expressible in a `dialogs/*.yml` document, with nothing Materione-only in the way of a vanilla capability. | feature-parity §3.10, runtime-systems §8.2 |
-| G2 | A button that reaches the server runs a **flow of the one engine**; there is no dialog action language. | D4, logic.md §2 |
-| G3 | The submitted values arrive **typed** in the run's context (`input.<key>`), validated against the declaration the server sent, never trusted as sent. | logic.md §2.6, master §11 |
-| G4 | The exit criterion of #6: an NPC-style form collects player input and drives a rule, with no client mod. | #6 |
-| G5 | Dialogs are a **view kind** (#335): they reuse the GUI's opener, gates, argument types, item sources, list sources, triggers' shape and studio Logic tab, and add only what a modal screen needs. | D12, primitives.md §5.3 |
-| G6 | A 1.21.4 or 1.21.5 server loads, validates and edits dialogs; only *showing* one needs the capability, and its absence is a stated, author-controlled fallback. | D10, plugin.md §6 |
-| G7 | At least equal to **mcgui**, the competitor the owner named, row by row, and better where D1–D13 allow; the measured bar and the gaps left on purpose are in §14. | owner input on #6 |
+**The core decision.** A dialog is an *opened view that can return typed values*. A press selects a rule on that dialog's own
+file. It does not choose an arbitrary action, it does not name a player, and it does not prove that the player is still looking
+at the screen.
 
-**Non-goals (v1).**
+**Not in scope.**
 
-| Non-goal | Why | Where it goes |
-|---|---|---|
-| Dialogs in the pause menu or the quick-actions key (vanilla's `pause_screen_additions` and `quick_actions` dialog tags) | They need the dialog **registry**, which is frozen at bootstrap, so they are restart-required content, unlike everything else here. | Owner question Q5 (§16), still open. |
-| Dialogs during the configuration phase (before the player joins the world) | Paper exposes them (`PlayerCommonConnection`), but nothing in the logic engine runs before a player exists. | Later; the host interface (§9) does not preclude it. |
-| A generated chest-GUI imitation of a dialog for old clients | A second renderer is feature-shaped and duplicates ViaBackwards (§10.3). An author who wants a GUI names one in `fallback:`. | §10.2. |
-| Bedrock forms (Geyser) | Bedrock is not supported by Materione yet; master §14.3 (Geyser timing) stays open. | Owner answer Q2 (§16): not now. |
-| One dialog screen shared by two players | Vanilla offers no shared modal: a dialog is one modal per player. Many players can each have their own dialog over the **same state** (a vote with a live tally: `rerender: on_change` over a server variable now; bound to a key with `key:` once keyed state, #333 step 2, lands), per the views design (`views.md` §4.3, §6.1, §6.2). | §8; `views.md` row V5 for the key. |
-| Code stored or run as content | D13. | — |
-
----
-
-## 2. The platform: what vanilla and Paper provide
-
-### 2.1 Vanilla (Java Edition 1.21.6+)
-
-Dialogs were added in Java Edition 1.21.6 (snapshot 25w20a). A dialog is a modal screen the server sends; it is Java-only. Its root
-fields are `type`, `title` (required), `external_title`, `body`, `inputs`, `can_close_with_escape` (default true), `pause` (default
-true, single-player only) and `after_action` (`close` default, `none` only when `pause` is false, `wait_for_response`, which shows a
-"waiting for response" screen until the server sends another screen).
-
-| Vanilla kind | Shape |
+| Left out | Why |
 |---|---|
-| `notice` | one footer button (`action`) |
-| `confirmation` | two buttons, `yes` and `no`; Escape is `no` |
-| `multi_action` | a scrollable grid of buttons (`actions`, non-empty), `columns` (default 2), optional `exit_action` |
-| `server_links` | the server's links as a grid, `columns`, `button_width`, optional `exit_action` |
-| `dialog_list` | a grid of buttons that open other dialogs (by their `external_title`), `columns`, `button_width`, optional `exit_action` |
+| Buttons that run a command on the client | Owner answer Q3: every action that reads an input is a server flow (§4.1). |
+| One screen shared by two players | Vanilla has no such screen. Each player gets their own dialog; two dialogs bound to one key read the same state (views.md §19). |
+| Bedrock forms | Owner answer Q2: not yet. §8 says how they would fit later. |
+| Dialogs before the player has joined | The engine needs a player; the configuration phase has none. |
+| Pause-menu and Quick Actions dialogs | Owner question Q5 is open; this design recommends deferring it (§16.1). |
+| Map canvases on walls or full screen | A separate view kind, #453. |
+| A public view-kind SPI for addons | Owner answer Q5 of views.md: internal until a fourth kind forces the shape. |
 
-| Body | Fields |
+## 2. What the platform evidence establishes
+
+Checked on 2026-11-30. "Java dialogs since 1.21.6" describes the **client**. It says nothing about whether a given Paper build
+can show one, and the evidence below shows the difference matters. Each row names the artifact it was checked against; it is not
+a claim about every fork or every build in between.
+
+| What was checked | What it showed, and what this design does about it |
 |---|---|
-| `plain_message` | `contents` (a text component; no NBT, score or selector components), `width` 1–1024 (default 200) |
-| `item` | an item stack, optional `description` (text, own width), `show_decoration`, `show_tooltip`, `width`/`height` 1–256 |
+| `jar tf` on the two `paper-api` jars pinned in `gradle/libs.versions.toml` | The 1.21.4 jar has **no** entry under `/dialog/`; the 26.1.2 jar (build 74) has **51**. Adventure 4.20.0's `Audience` has neither `showDialog` nor `closeDialog`; 4.26.1 has both. **So the modern adapter is never linked on the floor.** |
+| The Paper Maven snapshots `1.21.6-R0.1-20250630.094942-50` and `1.21.7-R0.1-20250716.201120-28` | The 1.21.6 snapshot has **no** dialog classes and no `PlayerCustomClickEvent`; the 1.21.7 snapshot has both. A host that trusted the version number would offer buttons it cannot receive. **So the capability is detected by linking the real API (§10)**, and no packet interceptor is added to cover the older API. The first Paper build with the API was not pinned down. |
+| The 26.1.2 Paper source jar: `Dialog.create`, `DialogBase`, `DialogType`, `DialogBody`, `DialogInput`, `DialogAction`, `PlayerCustomClickEvent` | A dialog can be built inline, with no registry entry at startup. There are five type factories, text and item bodies, and four input factories. The base holds the title, external title, Escape, pause and after-action settings. Actions include a static click, a command template, a dynamic custom click with a key and extra data, and a managed callback. The event carries an identifier, an optional payload and the **connection**, not an authenticated player. Some of these APIs are marked experimental. **So only connections that are in the game are accepted (§6.1).** |
+| The vanilla launcher's `26.1.2.jar` (SHA-1 `4e618f09a0c649dde3fdf829df443ce0b8831e65`), `javap -c -p` on `ClientCommonPacketListenerImpl`, `DialogScreens`, `DialogScreen`, `InputControlHandlers` and its four handlers | Showing a dialog always builds a **new** screen with new controls. Text boxes start from their `initial` value, checkboxes and options from their initial selection, sliders from their initial value. When the screen being replaced is itself a dialog, the new one inherits that dialog's *previous* screen, not its controls. **So re-sending a dialog resets everything the player typed, even when nothing in the definition changed.** This is a bytecode trace, not a test of every client. |
+| Same jar: `DialogScreen.onClose`, `ConfirmationDialog.onCancel`, `NoticeDialog.onCancel`, `CustomAll.createAction`, `ServerboundCustomClickActionPacket` | Escape, when allowed, runs the dialog's cancel action: No on a confirmation, the button on a notice. **Nothing in the reply says Escape was pressed**, so Escape is not a close reason of its own. A dynamic custom click packs the inputs into one compound; the packet carries an identifier and that optional compound. The decoder's `NbtAccounter(32768, 16)` is a quota and a depth limit applied while decoding; it is not a byte limit on the wire, and a plugin cannot act before Paper decodes. |
+| Paper's `threadedregions/scheduler/EntityScheduler.java`, and this repo's `api.scheduling.SchedulingGateway` | Work can be scheduled for an entity from any thread and runs on the region that owns it. Scheduling can be refused once the entity is retired, and a retired entity must not run player logic. **So every reply moves to the player's thread through the gateway (§6.2)**, no region waits for another, and no assumption is made about which thread fires the click event. |
 
-| Input (`key` letters, digits, `_`; `label` required) | Fields | Value in the payload |
-|---|---|---|
-| `text` | `width`, `label_visible`, `initial`, `max_length` (default 32), `multiline` (`max_lines`, `height` 1–512) | string |
-| `boolean` | `initial`, `on_true`, `on_false` | byte `1b`/`0b` |
-| `single_option` | `options` (non-empty; each `id`, `display`, `initial`; at most one initial), `width`, `label_visible` | string (the option id) |
-| `number_range` | `start`, `end` (required), `step`, `initial` (midpoint by default), `width`, `label_format` | float |
+**Real-client check (Paper 26.1.2-74 and the launcher's 26.1.2 client, through the local probe).**
 
-Button actions mirror text-component click events (except `open_file`): `open_url`, `run_command` (as if typed by the player),
-`suggest_command`, `change_page` (books only), `copy_to_clipboard`, `show_dialog` (an id or an inline dialog) and `custom` (`id`,
-optional `payload`; a vanilla server ignores it). Two **dynamic** actions read the inputs: `dynamic/run_command` (a `$(key)` macro
-template, substituted client-side) and `dynamic/custom` (`id`, optional `additions`): the client sends a `minecraft:custom` click
-whose payload is a compound holding **every input's value under its key**, with `additions` merged in.
+1. The probe sent `minecraft:dialog show Probe {type:'minecraft:notice',title:'M6 resend probe',inputs:[{type:'minecraft:text',key:'answer',label:'Answer',initial:'seed'}]}`.
+   The live text box read `seed`; after setting it to `unsent` it read `unsent`. Sending the identical command again reset it to
+   `seed`. Re-sending is a new form.
+2. With the GUI `guilogic:live` open, it showed a vanilla notice and then ran `minecraft:dialog clear Probe`. The client's screens
+   went `ContainerScreen → SimpleDialogScreen → ContainerScreen`, and the client kept **the same `ChestMenu` object** while the
+   notice was up and after it closed. The client keeps the container under a dialog and returns to it. That is the client's
+   behavior, not a server guarantee: §7.3 says what the server does, and row R1 checks the server side.
 
-Source: the Minecraft Wiki's *Dialog* page, read 2026-11-18. The wiki states **no limit** on the number of inputs, buttons or the
-payload size; the limits of §6.4 are therefore Materione's own.
+**Three client details authors would trip over.**
 
-### 2.2 Paper (verified in the API jars this repo builds against)
+- A notice with no action (`NoticeDialog.DEFAULT_ACTION`) can put the client into its "waiting for response" screen without
+  sending anything (`DialogScreen.runAction`). The loader therefore refuses combinations that could strand a player (§4.1).
+- `DialogScreen.onClose` uses the `CLOSE` after-action even when the button itself says `NONE` (stay open).
+- `Screen.insertText` does nothing unless the screen behind overrides it, so "suggest a command" has nowhere to go from an
+  ordinary server-opened dialog (§4.1).
 
-| Fact | Evidence |
+Slider arithmetic is also less obvious than it looks. Running vanilla's `NumberRangeInput.RangeInfo.computeScaledValue(1f)` in
+JShell gave **4** for the unstepped range `[-16777216, 3]` and **9** for `[0, 10]` with step 4 and no initial value. Bounds alone do
+not prove that the rightmost position of a slider produces a legal value (§4.3).
+
+**Not verified with a running client and server**, and assigned to row R1 or R2: a button entering and leaving the waiting
+screen; focus during a prompt; which text styles and fonts render; glyph alignment; codec boundary values across supported builds;
+delivery on Folia; and what the server sees while a dialog covers a container. The widget fields in §4 are *Materione's contract*,
+which each platform adapter maps; they are not undocumented vanilla defaults, and they promise nothing about clients translated by
+ViaVersion. This design assumes no close acknowledgement from the client and no update packet in a future client.
+
+## 3. Vocabulary: definition, instance, frame, offer
+
+| Term | What it is |
 |---|---|
-| The **1.21.4 API has no dialog classes** and bundles Adventure 4.20.0 (no `Audience#showDialog`, which is `@since 4.22.0`). | `paper-api-1.21.4-R0.1-SNAPSHOT.jar` (zero `dialog` entries); its Gradle module requires `adventure-bom` 4.20.0; `adventure-api-4.26.1-sources.jar`, `Audience.java`. |
-| The **26.1.2 API** has `io.papermc.paper.dialog.Dialog` (`Dialog.create(...)` builds an *inline* dialog, no registry entry needed), `DialogResponseView` (`payload()`, `getText`, `getBoolean`, `getFloat`), the builders under `io.papermc.paper.registry.data.dialog` (`DialogBase`, `ActionButton`, bodies, the four inputs, the five types), `DialogAction.customClick(Key, BinaryTagHolder additions)` (vanilla `dynamic/custom`), `DialogAction.customClick(DialogActionCallback, ClickCallback.Options)` (a Paper-managed callback), `DialogAction.commandTemplate`, `DialogAction.staticAction(ClickEvent)`, and `PlayerCustomClickEvent` (`getIdentifier()`, `getTag()`, `getDialogResponseView()`, `getCommonConnection()`; a `PlayerGameConnection` yields the `Player`). | `paper-api-26.1.2.build.74-stable-sources.jar`. |
-| The API is **`@ApiStatus.Experimental`** (`Dialog.create`, `DialogResponseView`, `PlayerCustomClickEvent`, the `action` package). | same sources. |
-| `Audience#showDialog(DialogLike)` and `Audience#closeDialog()` exist; closing returns the client to the previous dialog when one opened it. | `Audience.java`, Adventure 4.26.1. |
+| **Definition** | One resource in `dialogs/**/*.yml`, compiled once per shadow. Its view facet (views.md §9) says: viewers are `opened`, the rerender default is `off`, and it accepts `target:` and `key:`. |
+| **Instance** | One showing of a definition to one player: the existing `ViewerRecord` and its instance id. Its binding (the definition, typed arguments, the item stack when an item run on the same player opened it, and an optional key) never changes. Session variables (`vars.session.<pack>.<key>`) live in the declared session store, per instance. A bound key names every keyed variable the dialog reads or writes (views.md §19, V5-1). An instance is never shared between players. |
+| **Frame** | What one player is shown at one moment: a fixed render of the instance. |
+| **Offer** | The part of a frame a reply is allowed to use: each input's type and bounds, and each visible server button together with what it does, including the list entry or option id behind it. Two frames are compared for equality *before* any reply credentials are attached. The offer lives with the viewer only; it is never written to YAML, to the view history or to `vars.*`. |
 
-**Unverified** (row R, §13, closes each one in a client or on the harness):
-
-| # | Question | Why it matters |
-|---|---|---|
-| V1 | The first Paper build line with the dialog API (believed 1.21.6, from Paper's release notes; no 1.21.6 jar is in this repo's caches). | The capability is detected by class presence (§10.1), so the answer changes no code, only the docs. |
-| V2 | The thread `PlayerCustomClickEvent` fires on, on Paper and on Folia. | §9: the handler is written thread-agnostic either way. |
-| V3 | The thread a Paper `DialogActionCallback` runs on, and how its registrations expire. | Why §6.1 does not use it. |
-| V4 | What the client does with an open **container** when a dialog is shown, and whether closing the dialog returns to it. | Decides the dialog `InputMethod`'s `closesWindow` (logic.md §29 decision 19 assumed false) and the GUI hand-off (§7.3). |
-| V5 | Whether resource-pack fonts (`<glyph:…>`, `<shift:N>`, effects) render in dialog titles, labels and bodies. | The studio preview and the text pipeline (master §5.7). |
-| V6 | Whether the client enforces `max_length` and `number_range` bounds (assumed yes for a vanilla client; irrelevant for a hostile one, §6.3). | Only user experience; the server re-validates regardless. |
-| V7 | ViaBackwards' chest emulation of dialogs for 1.21.5 clients: which inputs it supports and what payload it sends back. | §10.3. **Not probed**: Q1 is answered, older clients are the server owner's concern. |
-| V8 | The largest custom-click payload the server accepts before the packet is refused. | §6.4 sets a lower cap of its own. |
-
----
-
-## 3. Vocabulary
-
-| Term | Meaning |
-|---|---|
-| **Dialog** | One `dialogs/**/*.yml` resource (content type `dialog`): a modal screen design plus its rules. |
-| **Kind** | The vanilla screen shape: `notice`, `confirmation`, `multi_action`, `dialog_list`, `server_links` (`type:` in the file). |
-| **Body** | An ordered list of read-only elements above the inputs: `text` or `item`. |
-| **Input** | A typed control whose value is submitted: `text`, `boolean`, `option` (vanilla `single_option`), `number` (vanilla `number_range`). |
-| **Button** | An entry the player clicks. A **server button** submits (fires `dialog.submit`); a **client button** does one client-side thing (open a URL, copy, suggest a command, show a static dialog) and the server hears nothing. |
-| **Dialog session** | The server's record of one dialog shown to one player: the dialog kind's **viewer record** (`views.md` §3.3). Its **binding** is fixed at open: the compiled dialog, its `args` and (with #333 step 2) its key. Its **viewer-local state** is the token its server buttons carry, the button table, the list and option snapshots and its expiry. It holds no state another player or a rule outside its own runs could need. |
-| **Token** | An unguessable value the server puts in every server button's `additions` and checks on submission (§6.2). |
-
----
+**One live dialog per player.** The viewer rule is `opened`, capped at one dialog: opening a dialog while another is shown
+replaces it. A dialog opened while a GUI is shown does not replace the GUI; it holds it (§7.3).
 
 ## 4. File format
 
 ```yaml
-# content/packs/<pack>/dialogs/report.yml
-report:                                  # one resource per key (master §7.2); the key is the dialog id
-  type: multi_action                     # notice | confirmation | multi_action | dialog_list | server_links
-  title: "<gold>Report a player"         # stored text form (master §5.7); a template (logic.md §2.5)
-  external_title: Report                 # optional; the label of a button that leads here
-  close_on_escape: true                  # vanilla can_close_with_escape (default true)
-  after_submit: close                    # close (default) | stay | wait  (vanilla close | none | wait_for_response)
-  rerender: off                          # off (default) | on_change  (views.md §4.3)
-  columns: 2                             # multi_action, dialog_list, server_links
+# dialogs/report.yml
+report:
+  title: "Report to staff"
+  layout:
+    type: multi_action
+    columns: 2
+    buttons:
+      - {id: send, label: Send}
+      - {label: Guidelines, client: {type: open_url, url: "https://example.org/rules"}}
   body:
-    - text: "Reports go to staff. Abuse of this form is punished."
-      width: 260
-    - item: { item: "materione:item", id: shop:gui/banhammer }   # an item source (logic.md §4.4)
-      description: "Staff will review within 24 hours."
+    - {type: text, text: "Describe what happened. Staff can read this answer."}
   inputs:
-    - key: target
-      type: option
-      label: Player
-      options: { source: online_players, id: "${entry.name}", display: "${entry.name}" }   # a list source (logic.md §6.7)
-    - key: reason
-      type: option
-      label: Reason
-      options:
-        - { id: cheating, display: Cheating }
-        - { id: chat, display: "Chat abuse", initial: true }
-    - key: details
-      type: text
-      label: Details
-      max_length: 200
-      multiline: { max_lines: 4 }
-    - key: anonymous
-      type: boolean
-      label: "Stay anonymous"
-    - key: severity
-      type: number
-      label: Severity
-      start: 1
-      end: 5
-      step: 1
-      initial: 3
-  buttons:                               # multi_action; notice uses `button:`, confirmation `yes:`/`no:`
-    - id: send                           # [a-z0-9_]+, unique; a rule filters on it
-      label: "<green>Send"
-      tooltip: "Sends the report to staff"
-    - id: rules
-      label: "Server rules"
-      client: { show_dialog: rules }     # a client button: no submission
-    - id: discord
-      label: Discord
-      client: { open_url: "https://example.org/discord" }
-  exit:                                  # optional; Escape and the footer button (multi_action, dialog_list, server_links)
-    label: Cancel
-  open:                                  # the GUI's open block, same schema and meaning (logic.md §6.1, §23)
-    commands: [report]
-    permission: myserver.report
-  fallback:                              # steps run instead of showing, where dialogs are unavailable (§10.2)
-    - view.open: myserver:report_menu
-  behavior:                              # rules of the one engine (logic.md §2.1)
+    - {type: option, key: reason, label: Reason, options: [{id: chat, display: Chat}, {id: other, display: Other}]}
+    - {type: text, key: details, label: Details, max_length: 200, multiline: {max_lines: 4}}
+  open: {commands: [report], permission: staff.report}
+  behavior:
     - on: dialog.submit
       button: send
-      cooldown: 30000
       do:
-        - run_command: { as: console, command: "staffnotify report" }
-        - set_var: { var: "myserver:last_report", value: "${input.target}: ${input.reason}" }
-        - message: "<green>Thanks. Your report about ${input.target} was sent."
-  flows: {}
+        - set_var: {var: "reports:last_reason", value: "${input.reason}"}
+        - message: "Thanks, ${player.name}."
 ```
 
-Rules of the format:
+`reports:last_reason` is an ordinary declared player variable; there is no hidden form database. Text is resolved through the
+normal expression and text pipeline, and item and list entries through their existing sources. `open`, `behavior` and `flows`
+use the grammars every host already uses. A button carries an `id` and no `do:`: what a press does is a rule filtered by that
+id, so it appears in the Logic tab like any other rule.
 
-1. **One resource per top-level key**, directory `dialogs/`, type `dialog` (the directory is already in `PackLayout.CONTENT_DIRS`;
-   the type is derived by stripping the trailing "s", as for `rules/`, logic.md §37 decision 3).
-2. **Names are Materione's, shapes are vanilla's.** Kinds keep vanilla's names. Where vanilla's name describes a widget rather than
-   a value (`single_option`, `number_range`), the file says what the author gets (`option`, `number`); `after_action` becomes
-   `after_submit` because it only applies after a button. Every rename is a table row in the self-description (§12), so the studio
-   and the SDK show the vanilla name beside ours. Nothing is copied from another plugin's format.
-3. **Every player-visible string is a template** in the stored text form (master §5.7): `${…}` expressions, PlaceholderAPI
-   `%tokens%`, MiniMessage. Templates resolve for the viewer when the dialog is shown (§7.1).
-4. **Lossless round-trip** (master §5.6): a load followed by an untouched save is byte-identical; unknown keys are preserved and
-   reported once as warnings (the existing codes, `MTR-0008` family), never dropped. Fixture-held (§13).
-5. **Kind-specific keys** are validated against the kind: `button` only on `notice`, `yes`/`no` only on `confirmation`,
-   `buttons`/`exit` on `multi_action`, `dialogs` on `dialog_list`, `columns` and `button_width` on the three grid kinds. A key on
-   the wrong kind is a warning and is ignored (fail-soft); a missing required key quarantines the dialog (§11).
-6. **`behavior:` and `flows:` are a host's shape** (logic.md §2.1, §2.4, §37 decision 1): the same compiler, interpreter, trace and
-   `LogicEdit` vocabulary. A dialog's layout is sent as data on open, not compiled into the pack; the one exception is an `image`
-   body (§4.2), whose bitmap is appearance and compiles into the pack as a glyph like a GUI's raster (D3).
-7. **`rerender: off | on_change`** (default `off`) is the view-kind rerender policy of `views.md` §4.3 and §5.5. With `off`, a
-   dialog renders at open and when a `view.refresh` selects it explicitly (by `view:` or as the run's own viewer); a change to
-   the state it reads, or a `var:`-selected refresh, does not re-send it. With `on_change`, a change to its reads re-sends it, at
-   most once per 20 ticks, and only if something the player would see or submit changed: on an automatic wake, when both the
-   rendered dialog and the server-side submission snapshot (button table, offered option ids, source entries) are unchanged,
-   nothing is sent and the current token is kept. The 20-tick floor limits how often a form resets; it does **not** protect an
-   unfinished form, whose entries a later re-send still wipes. `on_change` on a dialog with **any editable input** (`text`,
-   `number`, `boolean`, `option`) is a load warning (`MTR-V03`), because a re-send loses a checkbox or an option selection as
-   surely as typed text (views design, owner answer Q7 as qualified in the owner's review of #335: allowed, warned).
+| Top-level field | Default | Meaning |
+|---|---|---|
+| `title` | required | The dialog's title. Required after presets and templates resolve. |
+| `external_title` | `title` | The label vanilla uses when this dialog is listed elsewhere (a `dialog_list` button). |
+| `layout` | required | One of the five layouts of §4.1, with its buttons. |
+| `body` | none | Ordered display entries (§4.2). |
+| `inputs` | none | Ordered controls whose values a press returns (§4.3). |
+| `close_on_escape` | `true` | Whether Escape closes the dialog. Escape runs the layout's cancel action (§2). |
+| `pause` | `false` | Whether the dialog pauses a single-player game. Vanilla's default is `true`; Materione's is `false` because a server is never paused. |
+| `after_action` | `close` | What the client does after a server button: `close`, `stay` (vanilla `none`) or `wait` (vanilla `wait_for_response`). `stay` with `pause: true` is refused, as vanilla refuses it. |
+| `rerender` | `off` | Whether a change to state the dialog reads re-sends it (§7.2). |
+| `fallback` | none | Ordinary steps to run when this server cannot show dialogs (§10). |
+| `open` | none | Commands and permission that open the dialog, as for a GUI. |
+| `behavior`, `flows` | none | The dialog's own rules and named flows. |
+| `preset` | none | A preset reference, `{id, params}` (§12.1). |
 
-### 4.1 Kinds
+There is no "submit runs these N commands" sub-language: a press runs rules.
 
-| `type:` | Required | Optional | Compiles to |
-|---|---|---|---|
-| `notice` | `button` (a server or client button; default label `OK`, server) | — | vanilla `notice` |
-| `confirmation` | `yes`, `no` (each a button) | — | vanilla `confirmation`; Escape is `no` |
-| `multi_action` | `buttons` (1–64, or a `source:`, §4.4) | `exit`, `columns`, `button_width` | vanilla `multi_action` |
-| `dialog_list` | `dialogs` (a list of dialog ids) | `exit`, `columns`, `button_width` | vanilla **`multi_action`** whose buttons are server buttons that run `view.open` (labelled with each target's `external_title`), so every target's `open.permission` and `open.requirement` are checked server-side. Vanilla `dialog_list` would open the targets client-side without those gates. |
-| `server_links` | — | `exit`, `columns`, `button_width` | vanilla `server_links` over the server's links (Paper `ServerLinks`; not Materione content) |
+### 4.1 Layouts and buttons
+
+| `layout.type` | What it holds |
+|---|---|
+| `notice` | An optional `button`. Without one, the client shows a plain dismiss button; dismissing is not consent. Escape, when allowed, presses the notice's button. |
+| `confirmation` | A `positive` and a `negative` button, mapped to vanilla's Yes and No. They are not keys named `yes` and `no`, which YAML 1.1 would read as booleans. |
+| `multi_action` | `buttons`: a non-empty list, or a list source. `columns` (default 2) and an optional `exit` button. Each button may set its width. |
+| `server_links` | The server's own link list, shown as buttons; optional `columns`, `button_width` and `exit`. The file holds no copy of the links. |
+| `dialog_list` | `dialogs`: an ordered list of dialog references; optional `columns`, `button_width` and `exit`. It renders each target's external title as a button of a `multi_action`, and each button opens its target through the **gated** `view.open`, so a target's permission and requirement still apply. Two dialogs may lead to each other; that is navigation between server opens, not one dialog nested in another. |
+
+**Server buttons.** A server button has an `id`, a `label`, and optionally a `tooltip`, a `width` (1–1024) and `visible_if`. The
+`id` is what rules filter on; it is never the translated label or the button's position. `buttons: {source: …, id: …, label: …,
+filter: …, sort: …, limit: …}` builds buttons from a GUI list source with entry templates, exactly as a GUI list does.
+
+The loader and the renderer enforce these rules:
+
+- Button ids are unique **after** a list source expands. A dialog offers at most 64 buttons, the exit button included.
+- A duplicate id, an empty required grid or a missing required button makes the render fail. It is never "fixed" by sending a
+  button that does something else.
+- A required confirmation button is never hidden, and never silently replaced by the opposite action.
+- `columns`, when present, is a positive integer.
+- A notice with no button, or an explicit `dismiss`, requires `after_action: close`.
+- `after_action: wait` requires that **every** actionable button, including the exit button and native server links, reaches the
+  server. Otherwise a press could leave the player on the waiting screen with no answer coming. The waiting screen's own Back
+  button, which vanilla offers after a while, is not an answer from the server. These combinations are refused at load, before
+  any dialog is shown.
+
+**Client buttons.** A button may instead do something on the client alone. It takes one of these variants:
+
+| `client.type` | What it does | Limits |
+|---|---|---|
+| `dismiss` | Closes the dialog. | Needs `after_action: close` on a notice. |
+| `open_url` | Opens a link, after the player confirms. | The URL is checked after templates render: absolute HTTP or HTTPS, a valid host, no control characters. |
+| `copy_to_clipboard` | Copies text. | — |
+| `suggest_command` | Puts a command into the chat box without running it. | Only where a text field can receive it. An ordinary server-opened dialog has none (§2), so the studio reports the variant unavailable and offers `copy_to_clipboard` instead of a button that silently does nothing. |
+| `show_dialog` | Shows another dialog inline, without asking the server. | **Display only:** the inlined dialog, and everything it inlines in turn, may hold no server button, rule, gate, argument, editable input, dynamic source, fallback or `rerender`. Cycles are refused, depth is at most 4, and the total inlined size is bounded (§6.3). Anything that needs more becomes a server button that opens the dialog through the gated `view.open`; the studio offers that fix. The gate is never stripped to make an inline dialog fit. |
+
+No client button runs a command or passes arbitrary data back (owner answer Q3). Vanilla's `change_page` belongs to books and is
+not offered. A client button cannot promise a `dialog.submit` or an immediate close event: the server never hears of it.
 
 ### 4.2 Bodies
 
-| Element | Fields | Notes |
+| `type` | Fields | Notes |
 |---|---|---|
-| `text` | `text` (template), `width` 1–1024 | vanilla `plain_message`. Selector, score and NBT components are refused at load (vanilla drops them). |
-| `image` | `image` (a texture under `textures/`, as a GUI `image` layer names one), `scale` 1–4, `width` 1–1024 | **Materione-only, closes a parity gap (§14).** Compiled into the pack as a glyph in the GUI font machinery (gui.md §4, §11.3: the same provider limits, a durable codepoint allocation per image, D7) and sent as a `plain_message` whose contents are that glyph, with `<shift:N>` for centring. This is how a dialog carries a banner, a portrait or a full designed header. Depends on V5 (pack fonts render in dialog bodies); if V5 fails, the element is unavailable and reported with `MTR-D04`. |
-| `item` | `item` (an **item source**, logic.md §4.4: `materione:item`, `head`, `player_slot`, optional integrations), `description` (template), `width`, `height` 1–256, `decoration`, `tooltip` | The item is produced for the viewer at open, as a GUI item layer's is; a source that cannot produce one shows a barrier and reports `MTR-0072` (its existing meaning). |
+| `text` | `text`, `width` (1–1024) | Text uses the safe display subset shared with GUIs, not raw selector or NBT components. |
+| `item` | `item`, `description`, `description_width`, `width`, `height` (1–256), `decoration`, `tooltip` | `item` uses the GUI's item-source grammar. A missing item shows the existing missing-item placeholder. |
+| `image` | `image`, `scale`, `width`, `alt` | Compiles to bitmap glyphs through the GUI raster path (D3, D7); never a URL fetched while rendering. When the art or the pack is unavailable, `alt` text is shown. Materione does not detect pack loading glyph by glyph. Row I verifies real font rendering before this body is enabled. |
 
-### 4.3 Inputs
+### 4.3 Inputs and extension
 
-| `type:` | Fields (beyond `key`, `label`, `label_visible`, `width`) | Context type of `input.<key>` |
+| `type` | Returns | Fields besides `key` and `label` |
 |---|---|---|
-| `text` | `initial` (template), `max_length` 1–2048 (default 32), `multiline: {max_lines, height}`, `pattern` (optional regex, server-side only), `trim` (default true) | `string` |
-| `boolean` | `initial`, `on_true`, `on_false` (display strings for `dynamic/run_command` parity; the context value is always the boolean) | `boolean` |
-| `option` | `options`: a static list (`id` `[a-z0-9_.-]{1,64}`, `display` template, `initial`), or a list-source block (`source`, `id`, `display`, `filter`, `sort`, `limit` ≤ 256; logic.md §6.7) | `string`, always one of the ids **the server sent to this viewer** |
-| `number` | `start`, `end`, `step` (optional), `initial`, `label_format` | `number`; an `int` when `start`, `end` and `step` are all whole |
+| `text` | string | `initial`, `width`, `label_visible`, `max_length` (1–2048, default 32), `multiline: {height, max_lines}` (positive counts), `trim` (default `false`). An optional whole-value `pattern`, compiled at load, limited to a linear-time subset: no backtracking regular expression runs on a player's thread. |
+| `boolean` | boolean | `initial`, `on_true`, `on_false` (vanilla's string forms; not custom truth values). |
+| `option` | string | `width`, `label_visible`, and non-empty `options`: either `{id, display, initial}` entries or a list source with id and display templates. At most 256 options, unique ids, at most one initial. The **id** is returned, never the display text. |
+| `number` | number | `start`, `end`, `step`, `initial`, `width`, `label_format`. All finite and representable as the host's floats; `start` below `end`; a positive `step`. |
 
-`key` is `[a-z0-9_]{1,32}` (vanilla allows upper case; Materione keys are lower case everywhere) and unique within the dialog.
-`pattern` is Materione-only and never sent: the client cannot enforce it, the server does (§6.3).
+**Keys and limits.**
 
-### 4.4 Buttons
+- A key matches `[a-z_][a-z0-9_]{0,31}`, so every accepted key can be read as `input.<key>`. A dialog has at most 32 inputs.
+- Defaults are checked against the same rules as answers.
+- Widths of text, option and slider controls are 1–1024; a multiline box's height is 1–512.
+- The server counts logical lines; the client's line limit also counts lines **wrapped by the font**. A long default can therefore
+  be shown and come back empty. Empty is not missing, and a default is never taken as proof that the player answered.
+- After list sources and templates expand, the total size is checked again. A form whose largest permitted answer would not fit
+  the host's reply budget (§6.3) is not sent.
 
-```yaml
-- id: buy                                # required on server buttons
-  label: "Buy for $${args.price}"        # template
-  tooltip: "…"                           # optional template
-  width: 150                             # 1–1024
-  visible_if: "${has_money(args.price)}" # optional condition (logic.md §2.3); a hidden button is not sent
-  client: { … }                          # optional; present = a client button
-```
+**Sliders.** A slider is checked **before** it is shown. The adapter must establish that the client's quantization is finite
+and monotone over the whole reachable range, including its intermediate arithmetic, and that both extreme positions produce
+values inside the authored bounds. If it cannot, the slider is refused with a diagnostic; the bounds are never widened, and a
+player who moves the slider normally is never punished. A stepped slider need not reach either endpoint.
 
-| `client:` action | Vanilla | Notes |
+**When Mojang adds a widget.** Layouts, bodies, inputs and client actions are four **variant families** in a registry. A new
+widget is one variant in the right family. Its entry owns its field schema, its compilation and read extraction, its bounds and its
+availability; an input variant also declares its result type and its decoder. Then one mapping in each host that can render it,
+one round-trip golden and one mapping test. Nothing in the rules engine, the editor or the SDK switches on the variant, and hosts
+that cannot render it need no new protocol. A new *kind of schema*, as opposed to a new value of an existing discriminator, may
+still need a change to the generic generator or inspector. Nothing pretends a vanilla client can draw an arbitrary addon widget:
+a convenience widget must lower to supported variants, or declare itself unavailable on that host.
+
+**One schema for the loader, the studio and the SDK.** The common parameter description gains a **discriminated object**: a
+`type` field, a named variant family, and the fields and constraints of each variant, usable on its own or in a list. `layout` is
+one such object; `body` and `inputs` are lists of them; a button schema is shared by every layout that has buttons.
+`authoring.describe` publishes these entries, and `DialogType` reads them instead of checking a second enum. The editor and the
+generic SDK generator walk the same descriptions; for example, the generated union refuses a `buttons` grid on a `confirmation`.
+Today `generate.ts:typeOfParam` handles nested lists, GUI layer entries and raw JSON, **not** this union. Row M1 builds the
+generic facility, never an `if (type === "dialog")` branch in TypeScript.
+
+**Typed answers in the SDK.** Load checks and completion of `input.<key>` come from the compiled declaration. The generated
+trigger context promises, at first, only a read-only map of declared scalar types; it does not infer each key's type from the
+dialog. The context description states the **union** of value types once, so the generator emits
+`ContextValue<string | number | boolean>` for each key. Today a raw wildcard yields `unknown`, and three wildcard entries with the
+same path overwrite each other instead of forming a union; row M1 fixes both, with generator goldens for each case.
+
+## 5. The rule boundary
+
+Dialog triggers fire only on the dialog's own host (owner answer Q4).
+
+| Trigger | Facts beyond the player, state and `view.*` | When it fires |
 |---|---|---|
-| `open_url: <url>` | `open_url` | `https` and `http` only; other schemes are refused at load. The client asks the player before opening. |
-| `copy_to_clipboard: <template>` | `copy_to_clipboard` | |
-| `suggest_command: <template>` | `suggest_command` | Fills the chat box; the player sends it (or not). |
-| `show_dialog: <dialog id>` | `show_dialog` with the target **inlined** | Static navigation that needs no round trip. The target is compiled inline at open, resolved for the same viewer, and its server buttons share the opening session (§6.2). Depth ≤ 4; a cycle is a load error; the target's `open.requirement` is **not** checked (it is client-side), so a target with an `open.requirement` or `open.permission` is refused here with a warning, and the author uses a server button with `dialog.open`. |
+| `dialog.opening` | the admitted binding | Before the dialog is shown. Cancellable; a cancelled open leaves the current screen alone. |
+| `dialog.open` | the same | After a successful send. It does not prove the client drew the screen. |
+| `dialog.submit` | `button.id`; typed `input.<key>`; `entry.*` for a button built from a list source, as the server rendered it. The `button` filter takes one id or a list. | Only after the reply passed validation on the player's thread (§6). It replaces the reserved entry in `BuiltinTriggers`; it is not registered twice and not forwarded to `rule` documents. |
+| `dialog.close` | `close.reason`, with a `reason` filter | Once for each end the server observes: `player` (an accepted reply from a button that closes), `action` (a rule closed it), `replaced`, `quit`, `expired`. `removed` (the definition was removed) is internal and silent. It cannot tell that Escape was pressed (§2). |
 
-Two vanilla actions are deliberately **not** offered as client buttons, because a server button covers each with the gates and
-validation of §6: `run_command` (a server button whose rule runs `run_command: {as: player}`) and `dynamic/run_command` (the same
-with `${input.<key>}`, after the server has validated the values; §6.5 covers injection). `change_page` is books-only and has no
-meaning here. Owner question Q3 asks whether the two command actions should be offered anyway.
+- Pickers, context schemas and compiler roots come from these descriptions. All view facts, including `view.item` when an item
+  run opened the dialog, come from the one viewer record. Run-local values stay per run.
+- A rule added in code (`dialog.rules.add(…)`) is an ordinary `LogicEdit`, not an inline `do:` on a button.
+- A wizard passes `args` forward and goes back with `view.back`. A draft shared between steps or players is a declared keyed
+  variable, with a TTL if it should expire.
+- A timer or a command opens a dialog the same way an item does.
+- A shop's rule checks the current balance and stock when the press arrives; it never trusts a price the dialog displayed. An
+  exchange that must be atomic uses custody (#334).
 
-**Buttons from a list source.** `buttons: {source: <list source>, id: …, label: …, filter, sort, limit ≤ 64}` builds a
-`multi_action` grid from the same `ListSource` SPI a GUI list uses (logic.md §6.7): a server selector, a player picker. The clicked
-entry's fields arrive as `entry.*` in `dialog.submit`, **taken from the snapshot the server made when it showed the dialog**, not
-from the client (§6.2). This is the "dynamic actions" row of feature-parity §3.10 in primitive form: the dynamic part is the data,
-and the action is always a flow.
+## 6. Receiving a reply
 
----
+> **The safety rule.** A reply can only press **one control offered in the current frame of this connection's current
+> instance**, checked against that frame and against a compiled meaning that is still current. A valid reply proves the player
+> chose a value that was offered. It does not prove they are allowed to do what it causes, that a person clicked, or that they
+> read the text.
 
-## 5. Logic: triggers, actions, the input method
+### 6.1 Arriving (on Paper's event thread)
 
-### 5.1 Triggers
+1. **One key per button.** Every server button compiles to Paper's `DialogAction.customClick(Key, null)`: a dynamic custom
+   click with no extra data. Its key is `materione:dialog/<128-bit random nonce>`, new for every offered button in every frame,
+   and never derived from the author's id. A table kept per connection, and never changed after it is built, maps each nonce to
+   its button. The input compound therefore carries no routing fields (#451 needed reserved fields for that). No per-button
+   callback is installed in Paper, and nothing looks up an arbitrary client string in a global table.
+2. **Ignore what is not ours.** Identifiers outside the `materione:dialog/` prefix, and connections that are not in the game
+   (the configuration phase), are ignored.
+3. **Charge before reading.** Each connection has a token bucket (4 replies a second, bursts of 8), charged *before* the payload
+   is touched. At most one reply per connection is in flight.
+4. **Check the key.** Its syntax (bounded length), the connection's epoch, and that it belongs to the connection's current
+   offer.
+5. **Copy a bounded projection.** While still inside the event, copy only what the offer allows, within bounds; keep no
+   reference to the event's mutable state. `getTag()` is already decoded. Cap the holder's encoded length before parsing any
+   second representation, and bound depth, key count and bytes **while** decoding; nested values are refused. An adapter that
+   could only produce the payload expensively must establish its upstream decoder limit when it is qualified, or offer no submit
+   at all. Materione does not claim to protect the network decoder itself.
 
-The dialog triggers are siblings of the GUI's (logic.md §6.2; primitives.md §4.3 "views other than the container GUI add their own
-sibling triggers"). `dialog.submit` is already a reserved id (`EventTypes.DIALOG_SUBMIT`, `BuiltinTriggers`); it becomes live and
-the others are added. `firedBy`: `dialog`.
+### 6.2 Deciding (on the player's thread)
 
-| Trigger | Filters | Context (beyond `player.*`, `server.*`) | Cancellable |
-|---|---|---|---|
-| `dialog.opening` | — | `view.*` | yes: the dialog is not shown |
-| `dialog.open` | — | `view.*` | no |
-| `dialog.submit` | `button` (an id, or a list) | `view.*`, `button.id`, `input.<key>` (typed, §4.3), `entry.*` (a button from a source) | no (a submission already happened client-side) |
-| `dialog.close` | `reason: escape\|replaced\|quit\|expired` | `view.*`, `close.reason` | no |
+1. **Hop, then re-check.** Move to the player's thread through `SchedulingGateway`. Then check again, because anything may have
+   changed during the hop: the same *connection* (a UUID survives a reconnect, so the UUID alone is not enough), the same front
+   instance, the same frame nonce, the instance's deadline, and the same compiled definition and dependencies. The live shadow at
+   this moment decides: an accepted reply runs against the compiled host it was checked against, and an old button table never
+   meets new behavior. Log counters are kept per known player and reason, never per submitted value or nonce.
+2. **Validate every field.** A missing, extra or mistyped field refuses the reply. A dialog with no inputs accepts only an absent
+   or empty compound.
+   - *Text:* bound the raw bytes and the UTF-16 length before any normalization (`max_length` counts UTF-16 units). Refuse
+     malformed surrogates, C0 and C1 control characters (except a line feed in a multiline box), section-sign formatting, too
+     many logical lines, and a failed `pattern`. The declared `trim` applies before the pattern.
+   - *Boolean:* exactly the byte 0 or 1.
+   - *Option:* exactly one of the ids **offered to this player in this frame**.
+   - *Number:* a finite float within the authored bounds. For a stepped slider, only values the adapter's real slider can produce
+     are accepted: no epsilon, and no assumption that the client clamps to the endpoints. Each client is qualified against its
+     codec's test vectors.
+   - Never accept a player name, arguments, a price, a rule, an index into a freshly queried list, or a command from hidden data.
+3. **Keep only clean values.** Only canonical typed scalars survive, plus the server's own snapshot of a list entry behind a
+   source button.
+   - **Buttons that end the dialog** (`after_action: close` or `wait`): every key of the frame is consumed *before* any rule
+     runs, so a second reply is stale. The instance stays pinned while the first rules run, so `view.back`, `view.open` and
+     session reads behave as expected; afterwards that instance, and only that one, ends, unless the run replaced it or a prompt
+     holds it (§7.3).
+   - **Buttons that keep it open** (`stay`): pressing again is intended, and a duplicate cannot be told from a second press.
+     Presses are accepted at least 250 ms apart, and the rule must re-check eligibility and permissions every time. A `stay`
+     button never promises an exactly-once purchase.
+   - A run that parks (logic.md §5.2) belongs to the player, and cannot write to a dialog that has since closed.
+4. **Invalid replies change nothing.** A foreign or stale reply is dropped. A reply to the current offer that fails validation
+   gets a short message naming the field, never echoing the value. Because the press may already have closed the screen on the
+   client, a fresh editable frame is sent again for buttons that end the dialog, and for a `stay` button that Escape also
+   triggers; these re-sends are rate-limited. A valid `stay` press on such a button re-presents the dialog only if it is still
+   in front; the server does not guess whether Escape or the button was pressed. For `wait`, the retry frame *is* the server's
+   response. A valid `wait` press that opens nothing and asks nothing gets a dismissible notice (done, or the run's error) if its
+   dialog still owns the screen, even when the run failed or parked: vanilla's `closeDialog` is not relied on to leave the
+   waiting screen.
 
-The view facts are the one view root of `views.md` §3.7: `view.id`, `view.kind` = `dialog`, `view.args.*`, `view.key` (no
-`dialog.*` root: the trigger names are dialog events, the facts are the view's). Session state is `vars.session.*`, per shown
-dialog (§8). The compiler checks `${input.k}` against the host dialog's declared inputs, as it checks
-`view.args.*` against the view's `open.args` (logic.md §2.6); an unknown key is the existing unknown-root warning.
+**Delivery.** A frame and its key table are built on the side and sent on the player's thread. Only after the send succeeds are
+they published, and only then are replies accepted. If the send fails, the frame is invalidated and the instance this open owns
+is closed. Replacing, closing, quitting or disabling the plugin retires the frame's keys and timeouts.
 
-**When the server hears a close.** Vanilla sends nothing when a dialog without a server-bound exit is dismissed. So Materione
-compiles every Escape path it can into a server button: `confirmation`'s `no` and `notice`'s button are already buttons; on the
-grid kinds, `exit` (or, when `close_on_escape` is true and no `exit` is written, an implicit exit with the label `Close`) is a server
-button that fires `dialog.close` with `reason: escape`. `replaced` fires when the server shows another dialog or a GUI to the
-player, `quit` on disconnect, `expired` when the session's lifetime ends (§6.2). A client button with `after_submit: close` closes
-the screen without telling the server; its session simply expires.
+**Lifetime.** Each instance has one deadline, 10 minutes by default and configurable, that neither a re-send nor a `stay` press
+extends. At the deadline `dialog.close` fires with `expired`, if the instance is still current. No success or failure flow runs for
+a player who has disconnected. A dialog that only the client closed (a clipboard button that closes, for example) stays recorded
+until it is replaced or expires, because the server never hears of it. No security decision treats `in_view` as proof that a
+dialog is on screen.
 
-### 5.2 Actions
+**Reload.** Each frame pins a digest of its *effective* compiled host: layout, codecs, buttons, behavior and flows, preset and
+statically linked dependencies.
 
-| Action | Parameters | Threading | Notes |
-|---|---|---|---|
-| `view.open` (on a dialog) | `view` (a dialog id), `args` (map of templates), later `target` (primitives.md §5.6, #331) and `key` (`views.md` §6.2, with #333 step 2) | `PLAYER_REGION` | The generic open verb of `views.md` §3.6 dispatching to the opener of §7.1. `FAILED` when refused or unavailable, so `require`/`else` compose (logic.md §2.2). |
-| `view.close` (on a dialog) | optional `view`, later `target` | `PLAYER_REGION` | Closes the player's dialog (Adventure `closeDialog`) and ends the session; the `dialog.close` trigger is not fired for a close the flow asked for (`views.md` §3.6). |
+- A reload that leaves that digest unchanged keeps the frame.
+- If equivalence cannot be proven, the frame is invalidated.
+- If the definition was removed or quarantined, the instance ends silently (`removed`).
+- If it changed while shown, the frame is retired and the player is told to reopen it (`MTR-0137`); no stale reply is dispatched.
+- A reply is checked against the live generation when it arrives, even if cleanup has not run yet. New behavior never runs just
+  because the old and new input lists happen to match.
+- List sources are snapshots taken when the frame was built. An effect that needs fresh state checks it in its own run.
 
-Dialogs add **no actions of their own**: `view.open`, `view.close`, `view.back` and `view.refresh` (`views.md` §3.6, owner
-no-legacy answer 2026-11-19) are the verbs of every opened kind, registered once with self-descriptions (D5); the dialog kind
-only declares, through its view facet, that it accepts them. `view.refresh` re-renders dialogs under rule 7 of §4; `view.back`
-from a dialog re-opens the view it replaced (a GUI or another dialog) from the player's view history. Neither names a use case (U1); both work on any
-dialog content names (U2).
+### 6.3 Bounds and inserted text
 
-### 5.3 The `dialog` input method
-
-`prompt: {method: dialog, text, var, timeout}` (logic.md §6.6) gains `materione:dialog`: a generated one-input `notice` whose
-button submits. It is the `InputMethod` SPI's next registration (logic.md §29 decisions 12, 19), with `closesWindow` set by the
-answer to V4 rather than by assumption. It has no file: the method builds a compiled dialog in memory through the same compiler, so
-its validation and session binding are §6's. Unavailable without the capability (`Availability` with the reason; the prompt refuses
-it with `MTR-0084`, its existing meaning).
-
----
-
-## 6. Submission, validation and abuse resistance
-
-The client is untrusted. A modified client can send any `minecraft:custom` click with any identifier and payload at any time,
-whether or not a dialog is open, including replays of a valid one. Every rule below assumes that.
-
-### 6.1 The wire
-
-Every server button compiles to vanilla `dynamic/custom` (`DialogAction.customClick(Key, BinaryTagHolder)`), identifier
-**`materione:dialog`**, with `additions` `{mt: <token>, mb: <button index>}`. The client returns every input's value plus those two
-fields. One identifier for all dialogs; the token routes.
-
-Paper's callback form (`customClick(DialogActionCallback, Options)`) is not used: its thread (V3), its expiry and its memory are
-Paper's, invisible to the session model, untestable headlessly, and it would put the binding outside the rate limiter.
-
-### 6.2 Session binding
-
-```
-open ──► DialogSession{player, compiled, args, token=128-bit random, buttons[], entries[], expires}
-           │ registered in DialogSessions (one live session per player; a new open replaces it → dialog.close replaced)
-           ▼
-client ─ custom click materione:dialog {mt, mb, <inputs>} ─►  PlayerCustomClickEvent (any thread)
-           │ 1 rate limit (per connection)        → drop + count
-           │ 2 parse: size cap, mt/mb present     → drop + MTR-D06
-           │ 3 resolve player from the connection  (a non-game connection → drop)
-           │ 4 lookup token; session.player == player, not expired, not consumed → else drop + MTR-D06
-           │ 5 hop to the player's thread (gateway, D8)
-           ▼
-       validate every input against the compiled declaration (§6.3) → refuse + MTR-D07 + one-line message
-           ▼
-       consume (after_submit: close|wait) or keep (stay)  ──►  dispatch dialog.submit (button, input.*, entry.*)
-```
-
-- **The token is the capability.** It is random (`SecureRandom`, 128 bits), never derived from the player, the dialog or time, and
-  bound to one player: a token presented on another player's connection is refused. Nested static dialogs (§4.4 `show_dialog`) and
-  buttons from a source share the opening session's token; `mb` indexes the session's own table.
-- **Single use by default.** `after_submit: close` and `wait` consume the session on the first valid submission; a replay finds
-  nothing. `stay` keeps it (the dialog remains on screen) and is held to the per-session rate limit of §6.4.
-- **The server sends, the server remembers.** Everything the submission refers to is looked up server-side: the button's rules,
-  the entries of a source-built grid, the options a viewer was offered, the `args`. The client's payload contributes the input
-  values and two indices, nothing else. Arguments therefore cannot be forged by a client and need no signing.
-- **Expiry.** A session lives at most `dialog_session_ttl_seconds` (default 600) and ends on quit, on replacement and on reload of
-  a dialog whose input declaration changed (below). An expired session fires `dialog.close` `expired` at most once.
-- **Reload while shown.** The session holds the compiled dialog it showed. On submission, rules run from the **live** definition
-  when the input declaration's fingerprint is unchanged, so a fixed typo in a rule takes effect; when the inputs changed or the
-  dialog was removed, the submission is refused with a one-line "this form changed, please reopen it" and no trigger fires.
-- **Re-render (`views.md` §4.3).** A re-render (an `on_change` dialog whose rendered content or submission snapshot changed, or a
-  `view.refresh` that selects it explicitly) is a re-open under the same binding. An automatic wake that finds both unchanged
-  sends nothing and keeps the current token. A re-render that does send is a re-open: state is re-read, the gates of §7.1 are **not** run again, a **new token** is issued and
-  the old one consumed, the list and option snapshots are retaken, and **no `dialog.close` fires** (it is the same view, not a
-  replacement). A submission carrying the old token is refused as stale (`MTR-D06`).
-- **The opener is the only issuer.** Sessions are created only by §7.1, and only a re-render of a session it created mints a
-  replacement token; nothing else does.
-
-### 6.3 Input validation (server-side, every submission)
-
-| Input | Accepted when | Otherwise |
+| Bound | Default | Note |
 |---|---|---|
-| any | the key is declared; its tag type matches (string / byte / float) | refused |
-| (missing) | — | refused: vanilla always sends every input |
-| (extra keys) | ignored, except `mt`/`mb` | — |
-| `text` | after `trim`, length ≤ `max_length` (code points), no C0/C1 control characters except `\n` when `multiline` (and ≤ `max_lines` lines), no `§`, matches `pattern` when set | refused |
-| `boolean` | `0b` or `1b` | refused |
-| `option` | one of the ids **this viewer was sent** (a source-built list is snapshotted at open) | refused |
-| `number` | finite, within `[start, end]`, and on the `step` grid within 1e-4 of a step when `step` is set | refused |
+| Rendered frame | 64 KiB | Capped while building, not after allocating. Covers expanded text, list rows and inlined dialogs. |
+| Offer data | 32 KiB | Same. |
+| Reply | the smaller of the adapter's conservative decoding bound and 16 KiB of projected scalar data | Depth 1 inside the root, at most 32 keys. |
+| Buttons, inputs, options | 64, 32, 256 | §4.1, §4.3. |
+| Inline `show_dialog` depth | 4 | §4.1. |
+| Replies per connection | 4 a second, bursts of 8, one in flight | §6.1. |
+| `stay` presses | at least 250 ms apart | §6.2. |
+| Instance deadline | 10 minutes | §6.2. |
 
-A refused submission fires nothing, reports `MTR-D07` (rate-limited, naming the dialog, the input and the rule broken, never the
-value), tells the player one line, and leaves the session as it was (a `stay` dialog can be corrected; a consumed session was not
-consumed). A vanilla client never trips these (V6); a trip is either a client mod or a reload race.
+Every offered input's largest answer is counted, including the worst case of UTF-8 and codec overhead. A definition that could
+not fit is refused at load; a dynamic frame that could not fit is refused before it is sent. An id, a permitted answer or a rule
+is never truncated. Only scalars are snapshotted: never a `Player`, a live item stack or a list from another region. Each front
+record keeps one frame, plus at most one being built.
 
-### 6.4 Bounds and rate limits
+**Inserted text stays text.** A value from `input.*`, `entry.*`, `args` or a variable is inserted into displayed text as
+literal text. It is never parsed as MiniMessage, legacy colors, emoji or a PlaceholderAPI placeholder, while the author's own
+formatting around it is parsed as usual. This applies to every value whatever its origin, so data cannot gain formatting by
+passing through a variable.
 
-| Bound | Default | Setting |
+**Inserted text in console commands** is a separate, engine-wide question. A console or `op` command runs with every permission,
+so a player who controls part of it controls part of the command: a form answer `@a` inserted into `kick ${input.name}` kicks
+everyone. The same holds today for a `string` command argument or a prompt answer. The owner decided on 2026-11-30 (§16.2) that
+such a step **loads with a warning (`MTR-0139`) and still runs**, and that the author can mark it as reviewed with an explicit
+switch. That rule covers every host, so it is designed and built in **#508**, not here; dialogs do not wait for it. Until then,
+`as: player` keeps the player's own permissions, and an effect that needs privilege is better written as a typed action or a
+named flow than as a console template.
+
+## 7. Opening, changing and leaving a dialog
+
+### 7.1 One way in
+
+Every open goes through the same sequence, whatever started it:
+
+1. **Resolve** the `view.open` reference; an optional `kind:` settles an id that a GUI and a dialog share (views.md V0-1).
+2. **Admit** through the existing `OpenRequest` and `OpenGate.Subject`: `open.permission`, typed arguments, the requirement, the
+   deny steps and the usual bypass. The gate uses the **target** player's context: a targeted open does not carry the opening
+   player's item stack (views.md V5-5), and a bound key is visible to the requirement (V5-7).
+3. **Check the host.** If this server cannot show dialogs, run `fallback:` (§10).
+4. **Prepare.** Admit a new record or restore one (Back), fire the cancellable `dialog.opening`, and build the `RenderedDialog`.
+5. **Take the screen.** Apply the front-view rule of views.md §20: replace another dialog, or hold a GUI (§7.3).
+6. **Deliver,** then fire `dialog.open`.
+
+The event listener never mints a gate, a record or a nonce. Back, `open:` command aliases (`OpenDeclaration`,
+`DocumentCommands`), the runtime API and an authorized preview of the **applied** definition all call this one opener. An
+operator tests a dialog through a `command` resource; there is no `/rules` command, no wizard manager and no second command tree
+per kind. A dry run, or a preview of unsaved content, never opens a live screen.
+
+### 7.2 Refresh
+
+A dialog does not re-render on its own by default (`rerender: off`; YAML's unquoted `off`, read as `false`, means the same).
+Its reads are still collected, so their diagnostics still appear.
+
+| What happens | `rerender: off` | `rerender: on_change` |
 |---|---|---|
-| `materione:dialog` clicks per player connection | token bucket, 4 per second, burst 8 | `dialog_submit_rate` |
-| Submissions per `stay` session | 1 per 250 ms | — |
-| Payload size (the custom-click tag, as received) | 32 KiB; larger is dropped before parsing | `dialog_payload_max_bytes` |
-| Inputs per dialog / buttons per dialog / options per input / inline nesting depth | 32 / 64 / 256 / 4 | schema (load error past them) |
-| `text` `max_length` | ≤ 2048 | schema |
-| Live sessions | one per player | — |
+| State the dialog reads changes | Nothing is sent. | The viewer is marked dirty (coalesced, never shown inline). At most every 20 ticks, the new frame **and offer** are compared with the current ones, keys aside. If both are the same, nothing is sent and the current keys stay valid (`UNCHANGED`). If either differs, even only a list entry behind an unchanged label, the dialog is re-sent with all keys rotated, keeping its binding and session; no gate runs and no open or close event fires. |
+| `view.refresh` selects it by itself, by definition or by binding key | Re-sent at once, even when nothing changed. | Same. An explicit refresh ignores the 20-tick floor. |
+| `view.refresh` selects it by `var:` | Not selected: `var:` goes through the index of reactive views. | Re-sent, as for a change. |
 
-Clicks dropped by the limiter or for an unknown token are counted, and reported as `MTR-D06` at most once per player per minute;
-they are never logged per packet. Clicks with any **other** identifier are ignored entirely (Materione does not own them).
+For `on_change`, the shadow's `ReadsIndex` gets the reads of labels and bodies, of bounds and templates, of `visible_if`, and of
+item and list sources; keyed reads are recorded per render through `RenderedKeys`. The V2 scheduler already tells explicit
+renders from automatic ones. `MTR-0138` warns when `on_change` is set on a dialog with **any** editable input: the 20-tick floor
+limits how often a half-filled form is reset, not whether. The studio shows the warning next to the switch and still allows it.
+Nothing polls while the dialog is idle; a value that only changes on the clock is refreshed by a flow or a timer.
 
-### 6.5 Values are tainted text
+### 7.3 A dialog over a GUI, and prompts
 
-An input value is data, not markup or code:
+**A dialog opened while a GUI is shown keeps the GUI** (owner, 2026-11-30, §16.2). The GUI is *held*, not closed:
 
-- **In text templates** (`message`, `title`, `actionbar`, lore, a dialog title), `${input.*}` and `${entry.*}` values from a
-  submission are inserted as **literal text**: the text pipeline escapes them (`\<`, `\\`, master §5.7) so a player cannot inject
-  MiniMessage tags, click events or `<glyph:>`. This is a requirement on the template renderer, held by a test (§13), not a
-  convention.
-- **In commands.** `run_command` with `as: console` (or `op`) whose template references `${input.*}` is a **load warning**
-  (`MTR-D08`): the player's text becomes part of a console command. The author either runs it `as: player`, constrains the input
-  (`option`, `number`, or `text` with a `pattern`), or accepts the warning. Materione does not invent command escaping, because
-  command syntax is per command.
-- **In variables.** `set_var` stores the value as typed; a later read is still the player's text and is escaped the same way when
-  rendered.
+- Its record stays open and attached, and the items in its input slots stay where they are, under the GUI's existing custody
+  ([gui-input-durability.md](gui-input-durability.md)). Nothing goes back to the player's inventory, so a confirmation dialog over
+  a forge does not empty the forge.
+- While it is held, the server refuses every click and drag on the GUI's window. A normal client cannot click it, because the
+  dialog is on top; a modified client could try, and is refused.
+- Its automatic renders wait. A change marks it dirty, and it renders once when it is shown again.
+- No `gui.close` or `gui.open` fires for the hold.
 
----
+**When the dialog ends, the GUI comes back:** the same instance, the same items, the same session values. That covers a button
+with `after_action: close`, Escape, `view.close`, the deadline, and `view.back` from the first dialog over the GUI. The probe (§2)
+shows the client already behaves this way: it keeps the same `ChestMenu` under the dialog and returns to it when the dialog closes.
+Row R1 checks the server side: that Paper closes nothing and that the client sends no container close while the dialog is up.
 
-## 7. Opening a dialog
+**Other moves while a GUI is held:**
 
-### 7.1 One opener, the GUI's stages
+| What happens | Result |
+|---|---|
+| The dialog opens another dialog | The new dialog replaces the old one (one dialog per player), and the old one goes on the view history. The GUI stays held. `view.back` reopens the earlier dialog; `view.back` from the first dialog returns to the GUI. |
+| A dialog opens a GUI | The held GUI is replaced in the usual way (`replaced`, its items settled as for any replaced GUI) and the new GUI is shown. |
+| A rule closes the held GUI, the player quits, or the client closes the container | The GUI closes normally and its items settle as usual; nothing is restored later. Whether closing the container also dismisses the dialog on the client is checked by row R1, and the dialog's record follows what the client does. |
+| The author wants the GUI gone before the dialog | The flow closes it first (`view.close`, then `view.open`). No new parameter is needed. |
 
-`DialogOpener` follows `GuiOpener`'s eight stages (logic.md §6.1) and shares their code where they are the same thing: resolve from
-the live view; `open.permission`; parse `args` with the GUI's argument types (`string`, `int`, `number`, `player`, `boolean`,
-`choice`); `open.requirement` with `deny` and the bypass `materione.dialog.bypass.<pack>.<id>`; **capability** (§10); fire
-`dialog.opening`; create the session; render and show; fire `dialog.open`. The shared part (stages 2 to 4 and the argument codec) is
-extracted from `GuiOpener` into one `OpenGate` used by both, so the two cannot drift; this is the generalisation primitives.md §5.4
-anticipates ("lift the block into a `command` content type"), done for two view kinds now.
+Why hold rather than close: the first draft of this design closed the GUI, settled its items, and reopened a fresh GUI on Back.
+That is simpler to reason about, but it does not buy safety: the window and its items never leave the server's custody while held,
+and the server refuses input to a held window. It does cost the player their items every time a confirmation appears, which is the
+kind of annoyance the owner's principles rank as most expensive. The mechanism is shared by every kind that can sit over another
+(views.md §20).
 
-**Viewer registration.** `DialogOpener` attaches the session to the shared `ViewRegistry` (`views.md` row V0, #455) when it
-creates it, and detaches it on every end of §5.1. Row G (the `OpenGate` extraction) and row V0 both touch `GuiOpener`, so G
-lands before V0 or in the same PR.
+**Prompts.** `prompt: {method: dialog, text: …, var: …}` asks one question and resumes the parked run **on the same instance**.
+It uses the same hold. The `materione:dialog` input method does not take the window away (`closesWindow: false`, as its
+description already says), so a GUI's items stay put and the run resumes on the same window.
 
-**Render** resolves every template, item source and list source for the viewer on the player's thread, builds a
-version-independent `RenderedDialog` (data only), and hands it to the platform's `DialogHost` (§9), which maps it to Paper objects
-and calls `showDialog`.
+- The question is an ephemeral dialog: one text input, a submit and a cancel button, validated by the same code as any reply
+  (§6). It has no content file, no shadow entry and no history entry, and no second callback that skips validation.
+- Answer, cancel, timeout, quit or replacement settles the prompt's existing `Reply` exactly once. Opening anything else cancels
+  the prompt, and restoring never overwrites a view opened later.
+- Methods that do take the window away (chat, sign, anvil) keep today's hide, release and restore protocol.
+- If the method is unavailable on this server, `MTR-0084` is reported before anything changes.
+- **A prompt asked from a dialog's own rule.** The dialog is in front, so the prompt replaces it on the client (one dialog at a
+  time). The dialog is held with no live keys; when the prompt ends it is shown again as a fresh frame. What the player had typed
+  into it is lost, because vanilla cannot keep it.
+- **A prompt asked from a button that ends its dialog** (`close` or `wait`). That dialog's keys are already spent. The hold keeps
+  the spent instance only long enough to store the answer and run the resumed continuation; then the instance ends without being
+  shown again, unless that continuation opened something or asked another question. For `wait`, the prompt is itself the server's
+  response to the wait.
+- **Retirement.** If the player's entity is retired during a prompt, the hold is discarded: nothing calls the reply, dismissal,
+  restore or rule code from the retirement path. Row P therefore cannot simply call today's `PromptService.settle` there.
 
-### 7.2 Ways in
+## 8. Why these are primitives
 
-| From | How | Notes |
-|---|---|---|
-| A rule of any host (item, block, furniture, GUI, `rule` document, another dialog) | `view.open: <dialog id>` | The NPC case: an integration's interact trigger, or `entity.hit`/`player.join` from a `rule` document (logic.md §37). |
-| A command | the dialog's `open:` block (`commands`, `args`, `permission`, `requirement`, `deny`), Brigadier-registered and re-synced like a GUI's | Same codes and meaning: `MTR-0055`, `MTR-0066` to `MTR-0069`. A command name taken by a GUI or another dialog is `MTR-0067`. |
-| Admin | `/materione dialog open <id> [player] [args…]`, `/materione dialog list` | Permission `materione.dialog.admin`. |
-| The editor | **Preview in game** (shows the open dialog to the editing player), through `RuntimeApi` | As the GUI studio's preview (gui.md §6). |
-| A prompt | `prompt: {method: dialog}` | §5.3. |
-| Another dialog | a server button whose rule runs `view.open` (gated), or a client `show_dialog` (static, §4.4) | Server navigation is the default; a wizard carries state forward in `args` (`view.open: {view: step2, args: {name: "${input.name}"}}`), held server-side, and `view.back` returns to the previous step. |
-
-### 7.3 Dialogs and open GUIs
-
-A `view.open` of a dialog from a `gui.click` rule shows a dialog while a container is open. What the client does with the container (V4)
-decides the hand-off. Until row R answers it, the design is: the opener treats the dialog as a window-closing view
-(`GuiLifecycle.hideForPrompt` / `showAfterPrompt`, logic.md §29 decisions 8 to 11), so the GUI's viewer record survives, `gui.close` does
-not fire, and the window returns when the dialog's session ends **if** the dialog's author set `return_to_gui: true` (default true
-when opened from a GUI rule). If V4 shows the client keeps the container underneath, the hide becomes a no-op and nothing else
-changes.
-
----
-
-## 8. A dialog is a view kind (#335, D12)
-
-primitives.md §5.3 and #335 direct that the container GUI, the dialog and the HUD be three **view kinds** over one state model, not
-three systems. The model is designed in **`views.md`** (#335, PR #454; owner answers 2026-11-19), written before this design is
-built (owner answer Q7, §16). A dialog implements its view-kind contract (`views.md` §3.2) with the values of `views.md` §4.1 and
-§4.3; this section keeps only what is specific to dialogs.
-
-| Dialog-specific | Statement | Where |
-|---|---|---|
-| One live dialog per player | The viewer-set rule is `opened`, capped at one: a new open replaces the shown dialog (`dialog.close` `replaced`). | §6.2, `views.md` §3.5 |
-| Re-send resets inputs | Vanilla has no update packet, so re-sending is the only re-render and it wipes every input (text, numbers, checkboxes, options). Hence `rerender: off` by default; for `on_change`, no re-send when content and submission snapshot are unchanged, a 20-tick minimum interval that limits resets but does not protect an unfinished form, and `MTR-V03` on any editable input. | §4 rule 7, `views.md` §4.3 |
-| Re-render semantics | Same binding, no gates, new token, retaken snapshots, no `dialog.close`. | §6.2, `views.md` §4.3 |
-| Session state per shown dialog | `vars.session.*` is per view instance for every opened kind and is **declared** (`scope: session`, typed and defaulted; an undeclared name is `MTR-0063`; `views.md` §3.4, owner answer Q9 there): a dialog's session lives while it is shown and survives its re-renders; a new dialog is a new instance; `args` carry a wizard forward; shared state is keyed state (#333 step 2). | §15 decision 4, `views.md` §3.4 |
-| Many viewers | Each player has their own modal over shared state; `target:` (#331) opens a dialog for another player and `key:` (#333 step 2) binds it to a key. | §1 non-goals, `views.md` §6 |
-
-Universality tests (master §3.1, primitives.md §2.2) for what this design adds:
-
-| Surface | U1 name | U2 generality | U3 composition | U4 self-description | U5 safety |
+| Surface | U1: names a capability | U2: applies to | U3: composes with | U4: described by | U5: offline and failure boundary |
 |---|---|---|---|---|---|
-| `dialog` content type | a view kind, not a use case | any content, any viewer | rules, flows, sources, item sources | registry entry, typed schema | offline-validated like `gui`; quarantine per dialog |
-| `dialog.*` triggers | named for the view event | fired for any dialog | ordinary rules | trigger descriptions with context schemas | no effect of their own |
-| `view.open` / `view.close` on dialogs | the generic view verbs (`views.md` §3.6) | any dialog, any opened kind; `target:` later | flow steps, `require` | one action description each, the view reference typed by the facet | `FAILED` on refusal; dry-run stages nothing |
-| `materione:dialog` input method | an input method | any prompt | the `prompt` step | input-method description | refuses when unavailable |
-| Buttons from a list source | reuses `ListSource` | any source | — | the source's description | snapshot at open |
-| `rerender:` | a policy, not a use case | any dialog | a key on the document | a schema field with an enum | absent = `off`; `MTR-V03` warns of the input-loss hazard (`views.md` §8.1) |
+| `dialog` and its layout, body, input and client-action variants | display a screen, collect values | any pack, viewer and binding | text, sources, gates, `view.*` | the content type and its variant families | compiled with the shadow; unknown fields kept; an invalid definition is quarantined alone |
+| `dialog.*` triggers | events of the view itself | any dialog; no use case is chosen | existing rules, conditions, actions and trace | trigger filters, `firedBy`, typed roots | no ambient listener; only a validated reply dispatches |
+| `rerender`, opening, binding, `fallback` | show a view under stated conditions | any opened kind and target | the existing view verbs, keyed and session state, flows | the view facet, the common open declaration, the step schema | the shadow and a dry run show nothing; a refusal is explicit |
+| The `materione:dialog` input method | ask for text | any prompt | the interpreter's park and resume | the input-method registry, with availability | one answer, a timeout, validation on the player's thread |
+| Stored artwork and presets | an image source; parameterized content | GUI or dialog, first- or third-party packs | the glyph compiler; the preset resolver | asset and preset descriptions | a stale raster is never used, cycles are refused, nothing is executed |
 
-Nothing here is named for a use case: no "report form", "rules prompt" or "NPC dialog" exists in the engine. The rules-on-join
-benchmark task (agent-benchmark.md T28) and a confirmation step are **compositions** (a `rule` document on `player.join`, a
-`confirmation` dialog, a declared player variable), and the existing `confirm_dialog` logic recipe (logic.md §30) gains a variant
-that opens a `confirmation` dialog instead of a sub-GUI. A future preset "ask the player to accept the rules" would be declared by
-reference over these (master §14.7), not added to the engine.
+Nothing here is named for a use case. Rules on join, report forms, confirmations and wizards are compositions in packs. The hold
+and the reload checks are internal contracts, not more verbs.
 
----
+**Bedrock forms, later.** A Bedrock host would map the same controls to the forms it supports and return the same typed answers
+through the same validation, on the same thread. Unsupported parts are detected, and the fallback chosen, *before* opening: a
+partial form that grants consent by leaving something out is never sent. A truly different native layout could become a new
+variant, or a new view kind. #6 adds no Geyser policy, dependency or schedule.
 
-## 9. Threading (D8) and module placement
+**A fourth view kind** inherits navigation, gated opening, binding, history, `target:` and `key:`, dirty scheduling and read
+contributions from the shared rows (views.md §20). It declares how it presents itself: it takes the whole screen (as a GUI does),
+sits over a screen (as a dialog does), or takes no screen (as a HUD does). A map on a wall takes none; #452's HUD stays a
+predicate kind, not something opened.
 
-| Work | Thread | Why |
-|---|---|---|
-| Parse, validate, compile `dialog` documents | pipeline pool | as every content type (plugin.md §2) |
-| Render (templates, PlaceholderAPI, item and list sources) and `showDialog` | the player's entity thread, via the gateway | the GUI render's rule; Adventure's thread-safety for `showDialog` is not relied on |
-| `PlayerCustomClickEvent` handler | **whatever thread Paper uses (V2)** | the handler does only rate limiting, size check, tag parsing and a concurrent-map lookup, then hops |
-| Validation, consume, `dialog.submit` dispatch | the player's entity thread | the run touches the player and may mutate the world |
-| Session expiry | `executeEntityLater` on the gateway (plugin.md §2, as built #208) | one cancellable handle per session |
-
-The listener declares its thread class as `ANY` at registration (plugin.md §2) and is an adapter with no policy (logic.md §29
-decision 16, R10).
+## 9. Placement and threads
 
 | Module | Holds |
 |---|---|
-| `api` | `DialogApi` read surface (`RuntimeApi`), the trigger and action ids; no Paper types |
-| `content` | `DialogType` (self-description, parse, validate, round-trip, compile to the immutable `CompiledDialog`) |
-| `plugin` | `DialogOpener`, the shared `OpenGate`, `DialogSessions`, `SubmissionValidator`, `DialogTriggers`, the two actions, the input method, the admin commands |
-| `platform` | the `DialogHost` port (`show(Player, RenderedDialog)`, `close(Player)`, `onSubmit(handler)`) and capability resolution |
-| `modern` | `PaperDialogHost`: maps `RenderedDialog` to `io.papermc.paper.dialog.Dialog`, listens to `PlayerCustomClickEvent`. Compiled against the 26.x API (the modern seam, logic.md §29 decision 14); loaded only when §10.1 detects the API |
+| `content` | The definition, independent of server version, and the variant descriptions. |
+| `behavior` | The declared vocabulary and the compiler contracts. |
+| `platform` | A port that loads on the floor: it takes immutable render data, returns bounded scalar replies, and offers `available`, `show` and `close`. It never depends upward on `plugin`. The bootstrap wiring injects it. |
+| `modern` | The only module that links Paper's dialog builders, the click event and the new Adventure methods. It compiles on JDK 25 and emits `--release 21` (`modern/build.gradle.kts`). The isolation is checked in class descriptors and constant pools, not only in imports, and by a real boot on the floor. |
+| `plugin` | The compiled runtime host, frame and offer validation, the gate context, rule dispatch and the view wiring. |
 
-`platform` compiles against the 1.21.4 API, so no Paper dialog type may appear outside `modern`; a ban test (build.md §5)
-fails the build on an `io.papermc.paper.dialog` or `registry.data.dialog` import anywhere else.
+**Threads.**
 
----
+- Compiling, hashing, compiling patterns, image work and file reads happen in the pipeline, never on a click.
+- Capturing viewer state, evaluating live player-bound sources, building platform objects, showing, closing, changing the record
+  and dispatching rules all happen on the viewer's thread through `SchedulingGateway`. Provider facts use the engine's existing
+  read and thread classifications, never an arbitrary PlaceholderAPI call or entity read across regions.
+- Another viewer's state is read from a snapshot, or reached by dispatching to that player.
+- The click listener touches only the connection's bounded, thread-safe envelope and immutable data before scheduling.
+- When scheduling fails, or the entity is retired, pending replies are discarded. Quitting or disabling the plugin invalidates the
+  connection's epoch on its own.
+- No region ever blocks waiting for a worker or for another viewer.
 
-## 10. Capability gating on the 1.21.4 floor (D10)
+## 10. Capability, not version string
 
-### 10.1 Detecting the capability
+Today `PlatformDescriptors` advertises `DIALOGS` on every server, including the 1.21.4 floor. That is a bug. At startup, the
+capability is granted only when the **operations this host actually uses** link: Paper's builders, the click listener, the game
+connection, and Adventure's show and close. Individual variants added later are checked separately. A class name alone does not
+prove the methods are compatible. Only installed, qualified adapters are published; a missing symbol is caught at the adapter's
+boundary and its reason reported. Parsing, dry runs, round trips and editing need no linkage and no server objects, so all of them
+work on 1.21.4.
 
-The descriptor today adds `PlatformCapability.DIALOGS` **unconditionally**, commented "1.21+, below the floor"
-(`platform/.../PlatformDescriptors.java`). That is wrong twice: dialogs are 1.21.6+, and the floor is 1.21.4. Row C (§13) fixes it:
-`DIALOGS` is present exactly when the server's own classes contain `io.papermc.paper.dialog.Dialog` **and**
-`io.papermc.paper.event.player.PlayerCustomClickEvent`, detected by reflection on the server's classes, never by parsing a version
-string (the pattern of `modern/RegistryCapabilities`). The descriptor is resolved once at bootstrap (plugin.md §1.1, §6).
+**When a server cannot show dialogs:**
 
-### 10.2 Server without the capability (1.21.4, 1.21.5)
+- The host's availability is reported once per applied pack (`MTR-0132`). It is not an authoring error.
+- After the gate admits the player, `fallback:` runs in the same engine with the admitted binding, if the dialog has one;
+  otherwise the open returns `FAILED` with a short reason for the player.
+- A fallback's own failure is propagated. Literal fallback cycles are refused at load, and a bounded chain of visited opens
+  travels with dynamic opens so a fallback cannot recurse forever.
+- No fallback runs after a permission denial, a cancelled `dialog.opening` or a partial delivery.
+- The author chooses the fallback: a GUI, a chat prompt, a message. Materione does not imitate a dialog with a chest, sniff the
+  protocol, or detect Bedrock (owner answers Q1 and Q2). A server cannot claim to show dialogs just because its players' clients
+  are new enough.
 
-| Layer | Behaviour |
+The same rule applies when the adapter supports dialogs but not a **required** variant: the player is never shown less than the
+author asked them to agree to. Optional art falls back to its declared alternative. The preview and `/materione doctor` show
+"valid on disk" and "can be shown on this server" separately.
+
+## 11. Diagnostics (reserved, not yet emitted)
+
+The codes are reserved in `scripts/checks/mtr-reserved.json` and are emitted from the rows that build them (§13.3).
+
+| Code | Severity | Meaning, and what to do |
+|---|---|---|
+| `MTR-0132` | info | This server cannot show dialogs. Reported once per applied pack. Give the dialog a `fallback:`, or run a Paper build that can. |
+| `MTR-0133` | warning | An admitted dialog could not be shown: unavailable and no fallback, a render or size bound exceeded, or the send failed. Names the dialog and the reason, never an input value. Fix the source or the host. |
+| `MTR-0134` | error | An invalid layout or input, a missing required button, a duplicate key or id, an unsafe navigation or reference cycle, or a static bound exceeded. Points at the field; this resource is quarantined, not the pack. |
+| `MTR-0135` | warning | An optional decorative body or asset is unavailable or unknown. Skipped or replaced by its alt text at that path; its bytes are kept. A required input, guard or rule is never skipped to make a dialog look valid. |
+| `MTR-0136` | warning | A reply was refused: rate, key, identity, deadline, shape or field constraint. Aggregated at most once per player per minute, naming the reason and the declared key only. Nothing happens. |
+| `MTR-0137` | info | The dialog's effective definition changed while it was shown; the old frame was retired and the player asked to reopen. Once per affected instance. |
+| `MTR-0138` | warning | `rerender: on_change` on a dialog with an editable input: a re-send resets what the player entered (views.md's `MTR-V03`). Turn it off, or accept the loss. |
+| `MTR-0139` | warning | A console or `op` command inserts text a player controls. The step still runs; mark it as reviewed to silence the warning. Owned by #508, for every host. |
+
+Existing codes keep their meanings: `MTR-0060` for an unavailable expression root, `MTR-0063` for an undeclared session
+variable, `MTR-0105` for a missing static reference, `MTR-0131` for a key bound to a dialog that reads no keyed variable. Unknown
+*fields* stay in the lossless tree; an unknown discriminator where a required variant belongs is an error, not a decorative field
+to skip. A host whose required safety checks failed to compile, including a failed gate, is refused. A dry run returns the same
+content diagnostics without allocating anything, creating a record, running a fallback or sending a packet.
+
+## 12. Authoring
+
+### 12.1 Studio and presets
+
+**New → Dialog** offers Blank, Rules, Confirmation and Questionnaire.
+
+- **Rules** asks for a title, the rule text, the button labels and what accepting unlocks. Before staging anything, it shows the
+  result and a plain-language summary ("Until accepted: spectator. On accept: survival." for T28 below). A change of game mode is
+  never a hidden engine default.
+- **The Design view** shows the rendered order and native sizes, a Fields inspector generated from the variant descriptions,
+  controls to add and reorder, source pickers, the reset warning of §7.2, and badges for capability and fallback.
+- **Selecting a button** opens its rules, filtered, in the existing Logic tab. Creating a handler writes an ordinary rule.
+  "Declare variable" is offered inline.
+- **Script** is the real YAML. A variant the studio does not know is shown as a raw node, read-only in Design, with its
+  diagnostic; editing its siblings does not rewrite it.
+- **Browser preview** is an approximation with sample values. **Real preview** opens only saved and applied content, through the
+  normal permissions, and its buttons have their normal effects; it is labelled that way. There is no "safe preview" that pretends
+  a purchase did not happen.
+
+**Presets are references, not templates pasted into the file.** They use the `preset` content type of
+[backpack-preset.md](backpack-preset.md) §4.4. A host with no `mechanics:` list, such as a dialog, declares one with a single
+field: `preset: {id: materione:confirmation, params: {...}}`.
+
+- The preset resolves in the one shadow, before the effective required fields are validated.
+- A preset contributes only ordinary host fields. A local scalar or layout field replaces the preset's; a local list replaces the
+  preset's list rather than merging into it; behavior is appended, the author's first and then the preset's; two named flows with
+  the same name fail. Presets do not expand recursively.
+- The graph runs declaration → definition → referenced resources, and the preview shows inherited values as inherited.
+- An item's preset spelling (`mechanics:`) does not change.
+- The Rules starter stages the player variable, the dialog and the join rule in **one reviewed change**, using parameterized
+  references for the parts the presets contribute (a preset for `dialog` and one for `rule` that share the acceptance variable
+  and the dialog id). Nothing is hidden: a pack author could write §12.2 by hand.
+- Pinning preset versions is still master §14.7's open question; the dialog primitives do not wait for it.
+
+### 12.2 T28: the proposed corpus program
+
+The current corpus file is a sketch that fails on purpose: `p.dialogs` and `dialogOpen` do not exist, and its buttons carry
+`do:`. Row K replaces it with the program below; this docs PR does not.
+
+"No accept, no play" needs a state in which an unaccepted player cannot play. A modal dialog alone is not that state: a modified
+client can dismiss it. So the join rule first puts a player who has not accepted into **spectator**, then shows the rules.
+**Accept** records the acceptance and returns the player to survival; **Leave**, or Escape (which presses Leave on a
+confirmation), kicks. A player who has accepted is never touched again, so staff keep any game mode they set later. **No server
+configuration is needed** (owner, 2026-11-30).
+
+```ts
+const p = m.pack("bench");
+const accepted = p.variables.create("rules_accepted", {
+  scope: "player", type: "boolean", default: false,
+});
+const rules = p.dialogs.create("rules", {
+  title: "Server rules",
+  layout: {
+    type: "confirmation",
+    positive: { id: "accept", label: "Accept" },
+    negative: { id: "leave", label: "Leave" },
+  },
+  body: [{ type: "text", text: "Be kind. No cheating." }],
+});
+const wait = m.actions.runCommand({ as: "console", command: "minecraft:gamemode spectator ${player.name}" });
+const play = m.actions.runCommand({ as: "console", command: "minecraft:gamemode survival ${player.name}" });
+const kick = m.actions.runCommand({ as: "console", command: "minecraft:kick ${player.name} Rules not accepted" });
+
+rules.rules.add(m.triggers.dialogSubmit({ button: "accept" }), () => ({
+  do: [m.actions.setVar({ var: accepted, value: m.expr`true` }), play],
+}));
+rules.rules.add(m.triggers.dialogSubmit({ button: "leave" }), () => ({ do: [kick] }));
+
+const gate = p.rules.create("rules_gate", { description: "Players who have not accepted the rules wait in spectator" });
+gate.rules.add(m.triggers.playerJoin(), () => ({
+  do: [
+    m.steps.if(m.expr`!${accepted}`, { else: [m.steps.stop()] }),
+    wait,
+    m.steps.require([m.actions.viewOpen({ view: rules })], { else: [kick] }),
+  ],
+}));
+```
+
+- **Only a validated Accept press** (§6) writes the flag. Quitting writes nothing, so the player is asked again on the next
+  join; a returning player is recognized by the flag, not by `player.first_join`.
+- **If the dialog cannot be shown,** `require` fails and the player is kicked rather than left to play.
+- **The commands insert only `${player.name}`,** a server fact, never anything a player typed, so `MTR-0139` (#508) does not apply.
+- **What the program cannot check.** `run_command` reports success whether or not the command worked (#507), so the program
+  cannot notice a game-mode command that failed; the dialog still blocks an unmodified client. A server that wants to close that
+  gap adds a timer rule (#332) that puts unaccepted players back into spectator every few seconds; the benchmark program does not
+  need it.
+- **The greeting.** Until #506 is fixed, `p.rules.create` also stages the editor's starter rule, which greets every player on
+  join. It is a greeting, not part of admission, and it is not counted among the program's `addRule` edits.
+
+**Row K's exit.** The program stages three creates (the variable, the dialog, the rule document), their fields and three
+`addRule` edits; the sandbox cannot apply them. Row K passes only when this corpus program type-checks, stages, seals and replays
+through the real server's dry run with no diagnostic. Both the **logic editor** and the **transaction's behavior validator** must
+find the dialog host from the registered type: accepting a create but skipping its rules would be a false pass. Negative control:
+the SDK refuses `player.join` on this dialog, and the same rule injected below the SDK gets the compiler's wrong-host diagnostic
+rather than a clean dry run. Real admission on a live server (spectator, then survival) is row S's exit, tested by
+`dialogs.rules-admission`. **T28 does not pass on `main` today.**
+
+## 13. Build and evidence
+
+### 13.1 Acceptance tests
+
+| Area | What the tests establish |
 |---|---|
-| Load, validate, compile | **unchanged**: dialogs parse, validate (levels 1–3) and appear in the studio and the SDK on every server. Level 4 (master §5.4) adds one **info** per pack, `MTR-D01`, "this server cannot show dialogs (needs 1.21.6+)", and the studio greys out **Preview in game**. No quarantine: the content is valid and will work after an upgrade. |
-| `view.open` of a dialog, an `open:` command, the admin command | the opener's capability stage runs the dialog's **`fallback:`** steps in the opener's run, if written, and returns `OK` when they succeed; with no `fallback:`, it returns `FAILED`, tells the player one line, and reports `MTR-D02` (rate-limited) |
-| `prompt: {method: dialog}` | the method is unavailable; the prompt refuses it before anything is hidden (`MTR-0084`) |
-| `client: show_dialog` inside a GUI? | not applicable: client actions exist only inside a dialog |
+| Files and SDK | Untouched saves are byte-identical (comments, quotes, YAML 1.1 booleans, unknown fields and variants); editing one field changes only that field; compiled frames and offers are golden, without random bytes; graph and fallback diagnostics; deterministic glyph output for the pack. Registry and demo snapshots, the generated `.d.ts`, negative type cases, staged operations and the dry-run replay. No registry from an older plugin is required to know the new schema. |
+| Reply validation | A pure validator with a virtual clock and gateway: a reply from another player, a stale connection, nonce or definition, a replacement during the hop, missing, extra, nested, oversized or mistyped fields, a hidden control, duplicate ids, a legitimate slider endpoint, Unicode in a multiline box, a replay, a timeout, a failure and retirement. A property test: no invalid reply ever dispatches. Inserted text is checked through variables, PlaceholderAPI, legacy colors and a second template, so no path turns data into formatting. No fake exploit client is needed. |
+| Lifecycle | Gate parity; the order of denial and fallback; re-entrant opening and closing; a failed delivery; recovery from `wait`; closing only the current instance; a GUI and a dialog with the same id; **a dialog over a GUI with items in its input slots, closed, cancelled, escaped, expired and backed out of: the same GUI returns with the same items, and clicks on the held window are refused**; a dialog that opens a GUI replaces the held GUI; a prompt that interrupts; no keys in snapshots. Two viewers on different regions bound to one key converge independently. V2's unchanged, changed and explicit render cases on the real dialog kind. |
+| Budgets (targets, not measurements) | A median of at most 1 ms to build a bounded 32-input, 64-button frame and its offer on the player's thread, with stub providers (the host mapping and send reported separately); a median of at most 50 µs for the bounded projection of an accepted reply before the hop; an unknown nonce dropped in constant time, rate-limited, without touching the payload. Measured with realistic multibyte and maximum-size data, through unload and reload, and the idle memory per instance. |
 
-`fallback:` is an ordinary flow (logic.md §2), so the alternative is whatever the author writes: `view.open` of a GUI they designed,
-a `prompt` over chat, a `message`. It is the same shape as `deny:`. Materione does not generate a GUI from a dialog (§1).
+### 13.2 QA catalog to ship
 
-### 10.3 Clients older than 1.21.6 on a 1.21.6+ server
+The entries go in `qa/catalog/dialogs.mjs` **with the behavior they test**; this design PR adds none, because an entry for
+missing behavior would be a fake pass. Each entry sets up and resets its own fixture; `dependsOn` is used only where another
+failure would invalidate the evidence. Each `covers` lists the fixture and the dialog host, validator, view or studio files it
+exercises. The [QA charter](../../qa/README.md) separates `auto` and `visual` tests (separate ids); blessing happens on `main` only.
 
-A server of 1.21.6 or later only admits older clients through ViaVersion and ViaBackwards. ViaBackwards 5.4.0 added 1.21.6 servers
-with dialogs invisible to older clients; 5.6.0 added chest-inventory emulation for 1.21.5 clients, on by default, behind the
-`dialogs-via-chests` option (from ViaBackwards' release notes on Hangar and Modrinth). How the emulation lays out inputs and what it
-returns is unverified (V7).
-
-**Decided (owner, Q1, 2026-11-19): Materione does not account for older clients.** It sends the dialog to every player; a
-server owner who enables dialogs is expected not to admit clients older than 1.21.6. If ViaBackwards translates the dialog anyway,
-the server validates whatever comes back like any other submission (§6.3), so a malformed translation is refused, never trusted.
-No protocol lookup, no `old_clients:` key and no ViaVersion dependency are added. Bedrock players (Geyser) are not supported yet
-(Q2); `fallback:` (§10.2) exists for servers below 1.21.6 and may serve Bedrock work later, but nothing Bedrock-specific is built.
-
----
-
-## 11. Diagnostics
-
-The block is **to be assigned at implementation** from the next free codes after `MTR-0105` (plugin.md §5), after any block the
-parallel HUD design (#7) takes; `DiagnosticCodesTest` pins the count when the codes land. The placeholders `MTR-D01` to `MTR-D09`
-below are names for review only and are never emitted.
-
-| Placeholder | Severity | Meaning and recovery |
+| Catalog id | Mode | What it shows |
 |---|---|---|
-| `MTR-D01` | info | This server lacks the dialog capability (§10.2); dialogs load and validate but cannot be shown. Once per reload per pack with dialogs. Upgrade to 1.21.6+ or write `fallback:`. |
-| `MTR-D02` | warning | A dialog could not be shown: no capability and no `fallback:`, or the platform refused the send. The open returned `FAILED`. Rate-limited per dialog. |
-| `MTR-D03` | error | A dialog is malformed beyond a per-part skip: unknown `type:`, a required key of its kind missing (`yes`/`no`, `button`, `buttons`, `dialogs`), a duplicate input key or button id, a bound of §6.4 exceeded. The dialog is quarantined; the pack compiles. |
-| `MTR-D04` | warning | A part was skipped: an input, body element or button with an unknown type or invalid field, a key on the wrong kind, an `open_url` with a refused scheme, a refused component in body text. The part is absent; the dialog stays live. Targets the part (`inputs.<i>`, `buttons.<i>`). |
-| `MTR-D05` | error | A `client: show_dialog` or `dialog_list` chain is a cycle, exceeds depth 4, names an unknown dialog, or names one with `open.permission`/`open.requirement` (client-side navigation cannot check them). The button is skipped (`dialog_list`: that entry). |
-| `MTR-D06` | warning | Submissions were dropped before validation: rate limit, oversize payload, missing token fields, an unknown, expired, consumed or foreign token. Counted; at most once per player per minute, with the count. |
-| `MTR-D07` | warning | A submission failed input validation (§6.3) and fired nothing. Names the dialog, input and broken rule, never the value. Rate-limited per player. |
-| `MTR-D08` | warning | A rule runs a console or op command whose template reads `${input.*}` (§6.5). Run it as the player or constrain the input. |
-| `MTR-D09` | warning | A submission arrived for a dialog whose input declaration changed or which was removed since it was shown (§6.2); the player was asked to reopen it. |
+| `dialogs.rules-admission` | auto | The T28 fixture: a fresh join is in spectator with the rules shown; Leave kicks, and a rejoin asks again; Accept writes the flag and puts the player in survival; the next join shows no dialog and leaves the game mode alone. Assert the real game mode. No other path writes the flag. |
+| `dialogs.over-gui` | auto | From a GUI with an item in an input slot, a button opens a confirmation. While it is up, the item stays in its slot and the inventory is unchanged. No and Escape return to the same GUI with the item; Yes runs its rule. |
+| `dialogs.native-controls` | visual | A notice with an item, a confirmation, and a four-control form with a tooltip and a multiline box, at two GUI scales. Screenshots, not "it opened". |
+| `dialogs.report-submit` | auto | Open from a host, change all four controls, submit; assert the typed values and exactly one rule marker. |
+| `dialogs.source-navigation` | auto | A `dialog_list` cannot enter a gated target; a source button routes the entry that was displayed, even after the list reorders; a wizard forwards its arguments, and Back restores its session. |
+| `dialogs.resend` | auto | Edit every control; an automatic wake with nothing changed keeps the edits; change only the data behind an offered entry, then refresh explicitly; assert the reset and the rotated keys through a test observer, never by logging secrets. |
+| `dialogs.prompt-return` | auto | A dialog prompt from a GUI with a declared session value and an item in an input slot: the answer resumes once, on the same window, with the item in place; a timeout or a replacement never brings back an old window or duplicates an item. |
+| `dialogs.images` | visual | The same stored HTML asset in a dialog and a GUI, an uploaded raster, and the missing case with alt text; screenshots with the real pack font. |
+| `dialogs.studio-rules` | visual | From an empty pack to the Rules preset's summary and the filtered Logic tab; capture the preview and where Problems points. |
 
-The views design's placeholder `MTR-V03` (a `rerender: on_change` dialog with any editable input: `text`, `number`, `boolean` or `option`; `views.md` §10) applies to
-dialogs and is emitted by row M; it is numbered with the views block, after this one.
+The fallback on the 1.21.4 floor belongs in a **headless 1.21.4 harness test**, not in the 26.x client catalog. Refusing a
+reply from another connection, and two players bound to one key, belong in adapter tests and a two-player harness test: one
+client is not evidence about two regions.
 
-Existing codes keep their meaning for dialogs: `MTR-0008` (schema), `MTR-0021`, `MTR-0057`, `MTR-0058`, `MTR-0060` (rules and flows),
-`MTR-0055`, `MTR-0066`–`MTR-0069` (the open block), `MTR-0072` (an item body that cannot be produced), `MTR-0084` (the input method),
-`MTR-0105` (a static id in a rule that does not resolve, now including dialog ids).
+### 13.3 Implementation rows
 
----
+A row's dependencies must be merged before it is. Sizes and agents follow the delegation policy used in views.md §13: senior
+or cross-cutting work on Sonnet at high effort, regular implementation on Haiku.
 
-## 12. Editor and code mode
-
-### 12.1 The studio (web.md, gui.md §6, logic.md §7)
-
-The dialog studio is a workspace of the content editor with three tabs, the GUI studio's arrangement:
-
-- **Design.** A form generated from `DialogType.describe()` (no hand-written field list): kind, title, body, inputs and buttons as
-  reorderable lists, each row's inspector from the self-description, with the vanilla name of a renamed field shown beside ours.
-  Beside it a **preview** drawn in the browser in the vanilla dialog's proportions (widths in GUI pixels, the grid's columns, the
-  footer), with templates shown as their source and fonts drawn from the server's pack once V5 confirms they render. The preview is
-  an approximation and says so; **Preview in game** shows the real thing.
-- **Logic.** The GUI studio's node canvas over `behavior:` and `flows:` (logic.md §7.1–§7.6), with `dialog.*` triggers in its
-  palette, the `button:` filter offered from the document's button ids, and `${input.…}` autocomplete from its inputs (the context
-  schema, logic.md §2.6). Design ↔ Logic linkage (logic.md §7.4): selecting a button in Design shows its `dialog.submit` rules.
-- **Script.** The YAML, as for every type.
-
-The studio writes files through the one authoring path (D1, D6); there is no studio-only state. Diagnostics of §11 target their
-part, so a squiggle opens the input or button concerned. Live trace (logic.md §7.6) works unchanged: a submission is a run.
-
-### 12.2 Code mode (D13)
-
-Nothing is written by hand for the SDK (codemode.md §3.1, §3.5). From the registries the generator emits `p.dialogs.create(id, {...})`
-with the schema's types (kinds as a discriminated union on `type`, so `yes` on a `notice` is a type error), the actions
-the generic `m.actions.viewOpen(handle, args)` / `viewClose()` typed to accept dialog handles, and the four triggers with their context schemas. agent-benchmark.md T28's
-program (`p.dialogs.create("rules", …)`, then a `player.join` rule that opens it) type-checks once rows M and S land; its "no
-accept, no play" half composes a declared player variable and `run_command` until the entity verbs (#329) give a kick verb.
-
-**Gap stated, not papered over.** `input.<key>` is typed per *document*, not per registry entry. Today's trigger context schemas are
-per trigger type, so the generated SDK types `input` as `Record<string, string | number | boolean>`; a precise per-dialog type
-needs the generator to read a document's declared inputs (as it would need for `view.args.*`). That is a generator feature recorded for
-#337's successor, not a reason for hand-written types.
-
----
-
-## 13. Test plan and implementation rows
-
-### 13.1 Tests
-
-| Tier | What | Where |
-|---|---|---|
-| Golden round-trip | every kind, body, input, button and client action, unknown keys, comments; load → save byte-identical | `fixtures/dialogs/*.yml`, `DialogRoundTripTest` |
-| Golden compile | `CompiledDialog` and `RenderedDialog` as JSON for each fixture, fixed clock and fixed viewer | `fixtures/dialogs/golden/*.json` |
-| Validation | each `MTR-D03`/`D04`/`D05`/`D08` case; bounds of §6.4; the cycle and depth rules | `DialogTypeTest` |
-| Submission model (pure) | token single use, foreign player, expiry, replay, `stay` rate, reload fingerprint; every row of §6.3 accepted and refused; **property test** over random payloads (types, sizes, missing and extra keys) that nothing unvalidated reaches dispatch | `SubmissionValidatorTest`, `DialogSessionsTest`, `SubmissionFuzzTest` |
-| Taint | `${input.x}` containing `<red>`, `<click:run_command:…>`, `<glyph:x>` renders literally in `message` and `title` | `InputTaintTest` |
-| Opener | shared `OpenGate` parity with `GuiOpener` (the same table of permission, requirement, deny, bypass and argument cases runs against both) | `OpenGateParityTest` |
-| Mapping (26.x seam) | `RenderedDialog` → Paper `Dialog` for every kind, input and action, compiled and run against `paper-api-26.1.2` | `modern` tests |
-| Ban | no Paper dialog import outside `modern` | the ban tests (build.md §5) |
-| Capability | descriptor without `DIALOGS` on the 1.21.4 harness; `fallback:` runs; no `fallback:` → `FAILED` + `MTR-D02` | 1.21.4 harness IT (CI) |
-| Performance | render of a 32-input, 64-button dialog ≤ 1 ms on the player thread; submission handling before the hop ≤ 50 µs; added as plugin.md §9 rows | `DialogPerfTest` |
-| Client (probe) | each kind rendered; submit drives a rule; escape fires `dialog.close`; V2, V4, V5, V6 answered with screenshots | `scripts/probe/` (26.x seam, local) |
-
-### 13.2 QA catalog entries (`qa/catalog/`, qa/README.md)
-
-| Entry | Kind | Asserts |
-|---|---|---|
-| `dialog.notice.renders` | visual | a `notice` with text and item bodies, glyph in the title |
-| `dialog.confirmation.yes-no` | auto + visual | `yes` fires `dialog.submit` `button: yes`; `no` and Escape fire their rules |
-| `dialog.form.submit-drives-rule` | auto | #6's exit criterion: an NPC-style form (text, option, boolean, number) sets a variable and messages the values |
-| `dialog.multi-action.source-buttons` | auto + visual | a player picker from `online_players`; `entry.name` in context |
-| `dialog.list.gates-targets` | auto | a `dialog_list` entry whose target requires a permission is refused server-side |
-| `dialog.nested.wizard` | auto | step 1 → step 2 with `args`; step 2 reads them |
-| `dialog.prompt.method` | auto + visual | `prompt: {method: dialog}` writes the answer and resumes |
-| `dialog.from-gui.returns` | visual | a GUI button opens a dialog; the GUI returns after (V4) |
-| `dialog.fallback.below-1216` | auto (1.21.4 harness) | `fallback:` opens the named GUI |
-| `dialog.abuse.forged-submit` | auto | a forged custom click (wrong token, other player, replay, bad option, oversize) fires nothing |
-| `dialog.image.body` | visual | an `image` body (a designed header) renders inside a `notice`, centred (row I, V5) |
-
-### 13.3 Implementation rows (sized for agents)
-
-| Row | Scope | Depends on | Size | Agent |
+| Row | Depends on | Delivers, and its exit | Size | Agent |
 |---|---|---|---|---|
-| **R** | Probes V2, V4, V5 (first, it gates row I), V6, V8 on the 26.x seam (Paper and Folia). V7 is not probed (Q1). Records results in §2.2 and closes the unverified list. | — | S | Haiku |
-| **C** | Capability fix: `DIALOGS` by class detection (§10.1); descriptor tests; the ban test for dialog imports | — | S | Haiku |
-| **M** | `DialogType`: self-description (including the view facet, `views.md` §9), parse, validate, round-trip, compile to `CompiledDialog`; the `rerender` field; fixtures and golden files; `MTR-D03` to `D05`, `D08`, `MTR-V03` (numbers assigned here) | — | M | Haiku |
-| **G** | Extract `OpenGate` from `GuiOpener`; parity test; no behaviour change for GUIs | — | S | Haiku |
-| **S** | Runtime: `DialogOpener`, `DialogSessions` as the dialog kind's viewer records in `ViewRegistry`, `SubmissionValidator`, the rate limiter, taint in the template renderer, the four triggers, the dialog kind behind `view.open`/`view.close`, admin commands, `fallback:`, the re-render path of §6.2; `MTR-D01`, `D02`, `D06`, `D07`, `D09`. The `rerender: on_change` path needs views rows V1 (#456) and V2 (#457) | M, G, C, views V0 (#455); V1, V2 for `on_change` | L | Sonnet, high |
-| **H** | `modern`: `PaperDialogHost` mapping and listener; mapping tests | M, C | M | Haiku |
-| **P** | The `materione:dialog` input method; GUI hand-off per V4 | S, H, R | S | Haiku |
-| **W** | Studio: Design form and preview, Logic tab wiring, Preview in game; `webui` specs | M (S for preview in game) | M | Sonnet, high |
-| **I** | The `image` body (§4.2, §14.3): glyph compilation through the GUI raster path, allocation, the studio's image picker, golden pack output | M, R (V5) | M | Haiku |
-| **X** | The studio's **HTML/CSS image source** (§14.3, owner answer Q8): the author writes or imports an HTML/CSS fragment, stored as a pack asset; the editor's browser rasterizes it to the PNG the pack compiler needs, recorded against the HTML's hash; a missing or stale raster is a diagnostic; the `image` body or GUI `paint` layer references the HTML | W, I | M | Sonnet, high |
-| **K** | Code mode: confirm the generated surface (including `rerender` and `view.refresh` over dialogs), T28 passes in the benchmark harness, the `confirm_dialog` recipe variant | M, S | S | Haiku |
-| **Q** | QA catalog entries, the showcase pack's dialog page, docs close-out (runtime-systems §8.2, feature-parity §3.10 as built, parity-reconciliation row, glossary, roadmap) | all | S | Haiku |
+| G | — | **Built** (#479): `OpenSpecGate` and its parity test. Views V0 to V5 are built too. | — | — |
+| C | — | The capability fix of §10: link-based detection, an isolated adapter load, a boot on the floor, linkage tests against the oldest and newest supported APIs, refusal of a missing member. | S | Haiku |
+| R1 | — | Platform probes that need no Materione dialog, using vanilla `/dialog` on the probe: with a GUI open, showing a dialog fires no `InventoryCloseEvent` on the server and the client sends no container close; the client returns to the container after a button, Escape and `dialog clear`; what closing the container under a dialog does to the dialog; Escape and No; re-send. Results recorded in §2. Gates the hold in row N. | S | Haiku |
+| M1 | — | Generic descriptions of discriminated objects and of union-valued context maps, and the generator for both, proven with a synthetic second family. No hand-written SDK. | M | Sonnet, high |
+| M2 | M1 | The dialog type registered: confirmation layout and text body, the reserved trigger made a live schema, the gate and fallback compiler, positive and negative rules, a minimal scaffold, round trip and dry run. | M | Haiku |
+| K | M2 | **The first T28 pass**: the program of §12.2 in the corpus, its expected operations, real logic edits and host-aware behavior validation on replay, including the wrong-host diagnostic. Passes on a host that renders nothing; needs no art, studio or keyed runtime. | S | Haiku |
+| N | G, R1 | The shared front-view rules of views.md §20: replace or hold, Back through a hold, read contributions from every kind, the view services moved above the GUI stack. Proven on the GUI and a test kind that sits over it: Back, re-entrancy, held input refused, items kept. | L | Sonnet, high |
+| A | M2 | The immutable frame and offer, and the bounded state machine for validation, rate, deadline and revision. Tested with a fake clock and a replacement during the hop. | M | Sonnet, high |
+| H | C, A | The modern host for confirmation and notice: bounded arrival and the hand-off to the player's thread. Method linkage tested on the real supported APIs, an inline build, a submit; no listener on the floor. | M | Sonnet, high |
+| S | N, H, K | **The first playable T28**: the gated open, the submit, close, `wait` and fallback lifecycle, reload, target, key and session, a dialog over a GUI, `dialogs.rules-admission`, `dialogs.over-gui`, and the floor fallback. Tests that an unaccepted player is never admitted when a command or the dialog fails, and that a real game-mode change happens on success. | L | Sonnet, high |
+| F1 | A, S | The four input codecs and their fields, text and item bodies, every boundary, and #6's exit: an NPC-style form drives a typed rule. | M | Haiku |
+| F2 | F1 | The remaining layouts, client actions, dynamic buttons and options, safe inline dialogs and the gated list. Extends the host and the goldens. | M | Haiku |
+| R2 | H | Qualification of Materione's host on the client and on Folia (§2): Escape and No, re-send, recovery from `wait`, the hand-off from a container. Builds and screenshots recorded. | S | Haiku |
+| V | F2, R2 | Reactive and explicit refresh, including changes to the offer alone, `MTR-0138`, selector and performance tests. | S | Haiku |
+| P | S, R2, F1 | The input method: hold, reply and restore, and the prompt QA entry. | M | Sonnet, high |
+| W | F2 | The studio generated from the registry, Design and Logic linked, YAML, an honest preview and fallback, the preset-first flow (preset declarations wait for the shared resolver in row T). | L | Sonnet, high |
+| T | M2, the shared preset type and resolver (backpack-preset.md row T and resolution) | Preset references on hosts without `mechanics:`, merge, graph and override tests; built-in Rules, Confirmation and Questionnaire content; the first-run browser journey with W. Row K never waits for presets. | M | Sonnet, high |
+| I | R2, F1 | The bitmap body through the existing pack compiler, with alt text, deterministic glyph allocation and a real visual test. | M | Haiku |
+| X | I, W | Stored, inert HTML and CSS as an image source, rasterized and cached by the browser for both GUIs and dialogs (§14); diagnostics for stale or externally edited sources; sandbox tests. | M | Sonnet, high |
+| Q | all | The rest of the catalog and the showcase, the cost and client-matrix runs, the as-built docs and the issue's scope. No ledger blessing on a branch. | S | Haiku |
 
-R, C, M and G can start in parallel, and so can views row V0 (#455); S is the critical path and starts when G and V0 have
-merged; I follows R's answer to V5.
+The privileged-command warning that an earlier draft placed here as row L is now #508; no dialog row depends on it.
 
-**Row G, as built (folded into views row V0's PR, #455; views.md §13 allows the fold).** The gate is one class, not a copy per
-kind: `plugin.view.open.OpenSpecGate` implements `OpenGate`, which now takes a kind-neutral `OpenGate.Subject(kind, id, plan)`
-instead of a `RuntimeGuis.Live`. The kind supplies two things and nothing else: its name (the usage line
-`/materione <kind> open <id>` and the bypass node `materione.<kind>.bypass.<pack>.<id>`, `OpenPlan.bypassNode(kind, id)`) and an
-`OpenContexts` that builds the context its requirement and deny steps run against (the GUI's is `GuiContexts::open`, wired by
-`GuiOpenGates.of`). `GuiOpener` asks the gate through a `Subject` and is otherwise unchanged, so GUI behavior is identical.
-`OpenGateParityTest` runs one table of permission, argument, requirement, deny, bypass and default cases against a `gui` and a
-`dialog` subject. `DialogOpener` (row S) builds its gate with `new OpenSpecGate(permissions, players, denies, variables,
-<dialog contexts>)` and attaches its viewer records to `ViewRegistry` through the `ViewKind` SPI (views.md §16).
+## 14. The bar: mcgui
 
----
+[mcgui's README](https://github.com/resourcepack-ai/mcgui/blob/f1e7573f4480a8e544682dd57dac7d0c490b745e/README.md) describes a
+different instrument: a map canvas that shows static HTML and CSS, on a wall or full screen. This compares documented
+capabilities; it does not test its editor or make claims about its security, and reuses none of its code or assets.
 
-## 14. Competitive bar: mcgui
-
-The owner named **mcgui** (plugin `resourcepack-ai/mcgui`, editor at mcgui.dev) as the competitor dialogs must at least equal. It was
-read as reference only, from its README on GitHub (2026-11-18). Its licence is **AGPL-3.0-or-later** with additional terms; nothing of
-its code or configuration structure is used here, and nothing below depends on it. mcgui.dev's page is a client-side application
-whose fetched text names it only as a free "Minecraft UI Builder" from resourcepack.ai, so the editor's features are **unverified**
-beyond what the README states (pages import into a server with `/mcgui import <code>`).
-
-### 14.1 What it is
-
-| Aspect | mcgui (from its README) |
-|---|---|
-| Authoring | Static **HTML and CSS** files in the plugin's `pages/` folder, drawn by its own renderer ("no browser runs"). A large CSS subset: selectors, flexbox, grid, tables, positioning, gradients, transforms, filters, `clip-path`, inline SVG, PNG/JPEG/GIF, CSS animations and transitions, bundled and custom TTF/OTF fonts. JavaScript only to draw on a `<canvas>` (Rhino, fetched on first use). Not supported: WOFF, WebP, video, iframes, floats, **typing into inputs**, scripts that change the page. |
-| How it reaches the client | **Not vanilla dialogs.** Pages are drawn onto **maps**: on walls (invisible glow item frames) or as a **fullscreen view** that locks the camera and moves a pointer, restoring the player's position on exit. With its generated resource pack, maps use a YCbCr encoding and a text shader; without it, dithered map colours. |
-| Widgets | links, `<details>`, checkboxes, radios, `<select>`, range and number inputs (click-driven), forms with submit and reset; hover and active states, custom cursors (up to 64), sounds per element, key bindings (`data-key`), player-head images. No text entry. |
-| Actions | `data-command` (as the player), `data-console` (refused when a substituted value contains a space or `;`), `data-message` (MiniMessage), `data-action` (close, back, reload, top, `page:`), `data-event` (a Java event for other plugins); placeholders and PlaceholderAPI. |
-| Integration | Java events (`PageClickEvent`, `PageOpenEvent`, `PageCloseEvent`) and an API (`open`, `close`, drawing classes). |
-| Limits | No stated cap on pages. 2 s render CPU cap per page; images above 128 px per side refused; walls drawn within 48 blocks; shader packs (Iris, OptiFine) break the views; Bedrock players refused. |
-| Floor | Spigot, Paper or Folia **1.21.11+**. |
-
-So mcgui and vanilla dialogs are different things: mcgui is a **pixel canvas on maps** with pointer interaction; a dialog is a
-**native modal screen** with real form controls. The comparison below is against what an author wants (a rich, interactive screen),
-across Materione's view kinds where that is the honest answer.
-
-### 14.2 Parity table
-
-| Capability | mcgui | Materione (this design + shipped GUI) | Verdict |
-|---|---|---|---|
-| Unlimited screens, hot-reloaded | yes | yes: dialogs are inline (`Dialog.create`), no registry, reloaded by the pipeline | **equal** |
-| Text entry (typed answers) | **no** | `text` input, single or multiline, validated (§4.3, §6.3); `prompt: {method: dialog}` | **exceeds** |
-| Checkbox, select, slider, number | yes (click-driven) | native `boolean`, `option` (static or from a list source), `number` | **equal**; options from live data **exceed** |
-| Buttons, links, copy, suggest | links, commands, actions | server buttons running flows, `open_url`, `copy_to_clipboard`, `suggest_command`, `show_dialog` (§4.4) | **equal** |
-| Behavior on click | fixed attributes (`data-command`, `data-console`, `data-message`, `data-action`) or a Java event | the full logic engine: conditions, `require`, money, items, variables, waits, GUIs, every registered action (D4) | **exceeds** |
-| Console-command injection | blocks spaces and `;` in substituted values | typed and validated inputs, `pattern`, a load warning for console templates that read inputs, tainted-text rendering (§6.5) | **exceeds** |
-| Forged-click resistance | not described | per-session tokens, player binding, single use, rate limits, server-held state (§6) | **exceeds**, as far as can be compared |
-| Navigation between screens | `page:`, back | `view.open` (gated), `view.back`, `args` for wizards, static `show_dialog`, `dialog_list` with gates | **equal or better** |
-| Player heads, items | head images | `item` bodies from any item source (Materione items, heads, integrations) | **equal**; custom items **exceed** |
-| Free-form layout and styling (CSS: flex, grid, gradients, fonts, transforms) | **yes, its core strength** | Vanilla dialogs have a fixed layout (title, body column, inputs, button grid). Freedom comes from (a) **`image` bodies** (§4.2): any designed bitmap, drawn in the GUI studio or imported, shown inside the dialog; (b) the text pipeline's styling (colors, gradients, glyphs, shader effects, master §5.7); (c) the **GUI view kind** for screens whose whole surface is designed (gui.md §11, the open canvas: art past the container, pixel layers, buttons, items) | **gap closed for static art** by `image` bodies (row I) and by HTML/CSS image sources (row X, Q8); **not equal** for layout that reflows live, which Materione does not attempt (§14.3) |
-| Animations (CSS, GIF) | yes | text shader effects (master §5.7); no animated images in dialogs | **gap**, recorded; animated glyphs are a pack-compiler question outside #6 |
-| Hover states, custom cursors, per-element sounds, key bindings | yes | native button hover and tooltips; sounds through flows on submit; no cursors or key bindings (vanilla dialogs expose neither) | **partial**; the vanilla client offers no hook for the rest |
-| Canvas scripting | Rhino JavaScript on the server | **refused by D13**: code is never stored content and never runs on the server; dynamic content is templates, sources and conditions | **deliberately not** |
-| In-world wall screens, many viewers | yes (maps on item frames) | none | **gap, outside #6** (Q9: filed as #453, a map-canvas view kind with #335) |
-| Fullscreen camera-locked view | yes | dialogs and GUIs are native screens; no camera lock | **different model**; the view kind of #453 would cover it |
-| Works with shader packs (Iris, OptiFine) | **no** (views break) | yes: native screens are not drawn through world shaders | **exceeds** |
-| Works without a resource pack | dithered colours | dialogs fully, except `image` bodies and custom glyphs | **exceeds** |
-| Bedrock players | refused | not supported yet (Q2); nothing Bedrock-specific in v1 | **neither**; not a target yet |
-| Version floor | 1.21.11+ | content loads on 1.21.4+; dialogs show on 1.21.6+; `fallback:` below | **exceeds** |
-| Web editor | mcgui.dev (features unverified), import by code | the live relay editor (D11): Design form and preview, Logic node canvas, Script, preview in game, diagnostics, live trace; agent authoring through code mode (D13) | **exceeds** on what can be verified |
-| Extension | Java events and a drawing API | registries (D5): addons add actions, conditions, item and list sources, input methods; the SDK picks them up | **exceeds** |
-
-### 14.3 How Materione reaches the bar, and why HTML/CSS is not the file format
-
-**Why the file format is not HTML/CSS.** The layout freedom mcgui sells needs a renderer that turns CSS into pixels. On a server
-that is a large component (mcgui's own, under the AGPL) whose output is a bitmap: every screen becomes a picture on maps, with
-pointer input and no native text entry. Taking that route for dialogs would (1) give up the native controls that are a dialog's
-point, starting with typing; (2) put a second layout language beside the stored text form (master §5.7) and the GUI's layer model,
-with no self-description that a studio form or the SDK can be generated from (D5, D13); (3) make HTML documents a second source of
-truth for appearance beside the pack (D1, D3); and (4) bind content to a CSS subset whose edge cases one renderer defines. The
-better choice for a *modal form* is the native screen, and for a *designed surface* it is the GUI view kind, which already gives
-pixel-level freedom with a studio built for it (gui.md §6, §11).
-
-**What closes the real gap.** Static designed art inside a dialog is the part of mcgui's freedom that an author of forms, rules
-screens and NPC panels uses, and the design now covers it:
-
-1. **`image` bodies** (§4.2, row I): any bitmap, shown inside the dialog, compiled through the existing GUI raster path. Authors
-   draw it with the GUI studio's paint and image tools or upload it.
-2. **HTML/CSS as an image source** (row X, owner answer Q8): the author's HTML/CSS is **kept as the stored asset**, because a
-   PNG alone loses the design (owner, 2026-11-19). The PNG is a derived output: the editor runs in a real browser, so it
-   rasterizes the HTML natively when a raster is needed (on save, and whenever the HTML's hash no longer matches the recorded
-   raster), and the pack compiler consumes that PNG through the GUI raster path. The server needs no HTML renderer. The HTML is
-   the one source of truth (D1); the raster is a cache of it, never edited by hand, and a missing or stale raster is reported,
-   not silently used (D6). An HTML file edited outside the editor therefore needs the editor to re-rasterize it; a server-side
-   renderer would remove that step but would draw CSS differently from the browser the author previewed in, so it is not
-   planned. Live reflow and CSS animation do not carry over, as the table records.
-3. **The GUI view kind** for screens whose whole surface is the design, unchanged.
-
-**What is left as a gap, on purpose or for the owner.** Animated images (a pack-compiler question), custom cursors and key bindings
-(no vanilla hook), canvas scripting (D13), and map-drawn wall and fullscreen screens (#453, a view kind of its own with #335).
-
----
-
-## 15. Decisions this design takes (reversible by the owner)
-
-1. **Every input-reading action is a server flow.** No client `run_command` or `dynamic/run_command` (owner answer Q3).
-2. **`dialog_list` compiles to a gated `multi_action`**, not to vanilla's client-side list (§4.1).
-3. **One custom-click identifier, a random per-session token, single use by default** (§6.1, §6.2); Paper's callback API is not used.
-4. **Session state per shown dialog** (§8, `views.md` §3.4; reversed from "no session scope" by the owner's no-legacy answer of
-   2026-11-19, which made `session` the per-instance scope of every opened kind): wizard state is `args`; shared state is keyed
-   state (#333 step 2).
-5. **No re-render on state change by default** (§8, `views.md` §4.3): re-sending resets the player's typing; `rerender: on_change` opts in.
-6. **The capability is detected by class presence**, and the unconditional `DIALOGS` is a bug to fix (§10.1).
-7. **Below 1.21.6, content stays valid**; showing runs `fallback:` or fails with a diagnostic (§10.2). No generated GUI imitation.
-8. **Renamed fields** (`option`, `number`, `after_submit`, `close_on_escape`, `client:`) say what the author gets; vanilla's names
-   appear beside them in the studio and SDK descriptions.
-9. **Dialogs render as vanilla dialogs**, not as maps or a camera-locked view (§14.2); rich imagery comes through `image` bodies,
-   and free-form canvases stay the GUI view kind's job.
-10. **Escape is made observable** by compiling an exit into a server button where vanilla allows one (§5.1).
-11. **Older clients are not accounted for** (owner answer Q1): dialogs are sent to everyone; admitting pre-1.21.6 clients is the
-    server owner's choice.
-12. **`dialog.submit` reaches the dialog's own host only** (owner answer Q4); `rule` documents do not receive it.
-13. **HTML/CSS is a stored image source and its PNG is derived** in the editor's browser (owner answer Q8, row X).
-
----
-
-## 16. Owner questions and answers
-
-Answered by the owner on 2026-11-19 unless marked open (Q5). None decides a master §14 question; Q2 leaves §14.3 open.
-
-| # | Question | Answer |
+| The author's job | mcgui | What this design must show |
 |---|---|---|
-| **Q1** | Old clients (≤ 1.21.5) on a 1.21.6+ server through ViaVersion/ViaBackwards: send, or run `fallback:` for them? | **Send; do not account for them.** A server owner who enables dialogs should not admit older clients. V7 is not probed (§10.3). |
-| **Q2** | Bedrock players (Geyser/Floodgate)? (master §14.3) | **Not now.** Bedrock is not supported by Materione yet and is much later work; nothing Bedrock-specific in v1. What helps later at no cost (`fallback:`) stays. |
-| **Q3** | Offer vanilla's client-side `run_command` / `dynamic/run_command` buttons? | **No: server flows only** (§15 decision 1). |
-| **Q4** | Should `rule` documents also receive `dialog.submit`? | **No**; the dialog host only (§15 decision 12). |
-| **Q5** | Pause-menu and quick-actions dialogs: in scope? | **Open.** Vanilla 1.21.6+ lets a server add a button to the pause (Escape) screen that opens a dialog (`pause_screen_additions` tag) and list dialogs under the Quick Actions key (`quick_actions` tag). Tags belong to the dialog registry the client receives while joining, and Paper freezes registries at server start, so adding or removing such a dialog takes a restart. Materione already has a restart-required path for registry paintings (runtime-systems.md, `MTR-0028`/`MTR-0029`), so (b) reuses it; v1 left it out only to keep the first slice reload-only. Options: (a) out of v1; (b) a `pause_menu:` / `quick_actions:` key, restart-required, through the paintings' registry seam, as a late row of #6. |
-| **Q6** | Diagnostic block: the next free block after `MTR-0105` and after the HUD design's (#7), at implementation? | **Yes.** |
-| **Q7** | Sequencing with #335: build now to §8's contract, or wait for #335? | **(c): write #335's design document first, then build #6 to it** (owner, 2026-11-19). The document is pulled forward from M7 so dialogs stay in M6 and are not built twice; §8's table is replaced by references to it: the document is **`views.md`** (PR #454), whose owner answers (2026-11-19) are folded into §4 rule 7, §6.2 and §8. #335 depends on keyed state #333 (M6.5); what dialogs need from it is small (one modal per player, no re-render by default). |
-| **Q8** | The studio's HTML/CSS import: keep only the PNG? | **Keep the HTML; derive the PNG when needed.** A PNG alone loses information. The HTML/CSS is the stored asset; the editor's browser rasterizes it when a raster is needed (§14.3, row X). |
-| **Q9** | mcgui's map-drawn wall and fullscreen screens: file a view-kind issue? | **Filed as #453** (M7 with #335; the owner may move it). |
+| Collect an answer and act on it | Pointer widgets with commands and events; its README excludes typing into inputs | Native editable multiline text, sliders, checkboxes and choices; options checked against what this viewer was offered; typed, declared state; any flow of the engine. `dialogs.report-submit` shows the difference. |
+| Make a branded, navigable screen | Rich CSS layout, images, animation, hover, cursors and navigation | Native controls, navigation gated by the server, item sources, an image body in the pack's font. The browser can design or import a static HTML/CSS header. **Not parity** for live CSS reflow, arbitrary hit areas, animated maps, cursor control or key bindings, and none of those is faked with buttons. |
+| Ship it and keep it working | Pages and imports; maps with an optional generated pack; shader and version limits, per its README | Core forms need no custom font, no camera lock and no map shader. The same staged edits, references, validation and live trace as the rest of the pack. No claim of universal shader compatibility. Pixels on a wall or full screen belong to #453. |
+
+**HTML is an asset, not a browser in the server.** The authored HTML and CSS are stored unchanged (owner answer Q8). The editor
+rasterizes them in an isolated context with scripts, navigation, external network and URLs, forms and active SVG disabled; bounded
+local pack assets are allowed by resolved id, and pixels, fonts, time and memory are limited. The derived PNG is keyed by the
+source **and** the referenced assets' bytes, the dimensions and the rasterizer's version, not by the HTML alone. The asset and its
+derivative are staged together. When compiling, the server checks the cache key and the raster's size limits; it cannot prove the
+pixels match the HTML without rendering it. HTML is never executed and stale art is never used silently: a source edited outside
+the studio gets a diagnostic ("open in the studio and regenerate") and its alt text. Pack bytes are deterministic for a given
+accepted raster; different browsers are not claimed to produce identical pixels.
+
+## 15. Decisions this design takes, and what changed from #451
+
+Each decision is reversible by the owner.
+
+| # | Decision | Why |
+|---|---|---|
+| 1 | **A reply presses one offered control, routed by a random key per button per frame.** Changing what a button does invalidates its old key, even if its label looks the same. (#451 used one token per dialog session, a button index, and a reload fingerprint over the inputs only.) | A button's meaning must survive list reorders, replacement and reload. |
+| 2 | **Layouts, bodies, inputs and client actions are registered variant families with one generic schema** (#451: fixed enums). | A new vanilla widget is one registry entry, not three coordinated enums; the editor and the SDK follow automatically. |
+| 3 | **Buttons carry ids; behavior lives in rules filtered by button.** No inline `do:` on a button. | One place for logic, visible in the Logic tab, with the engine's filters and trace. |
+| 4 | **A dialog over a GUI holds the GUI**; Back from the first dialog returns to it, and a prompt uses the same hold (owner, 2026-11-30). | The player keeps their items; the server keeps custody either way (§7.3). |
+| 5 | **Escape is not a close reason; `expired` is.** Each instance has a deadline. | The client does not report Escape (§2); a deadline bounds what the server keeps. |
+| 6 | **The capability is detected by linking the operations used** (#451: by class presence). | The 1.21.6 Paper API has no dialog classes while the client has dialogs (§2). |
+| 7 | **T28's first pass is a dry run (row K), separate from live admission (row S).** | The benchmark measures composition, not rendering or art. |
+| 8 | **T28 needs no server configuration** (owner, 2026-11-30). The program itself holds an unaccepted player in spectator. | The program must express the whole behavior; a server setting it cannot write is not a composition. |
+| 9 | **Player text in console commands is a warning with an opt-in, in #508** (owner, 2026-11-30). An earlier draft refused the step. | Allow as much as possible, make the risk visible, let the author decide. The rule is engine-wide, so it is not a dialog row. |
+| 10 | **`dialog_list` compiles to gated server navigation**, as in #451. | A target's permission and requirement must still apply. |
+| 11 | **`pause` defaults to `false`; `after_action` defaults to `close`.** | A server is never paused; closing is what most authors expect. |
+| 12 | **Kept from #451:** server links from the server, display-only client navigation, `fallback:`, opt-in reactive dialogs, art in the pack's font, stored HTML with a derived PNG. | They were right. No owner answer is reversed. |
+
+## 16. Owner decisions
+
+### 16.1 Answers to #451 (2026-11-19), carried forward
+
+| # | Answer | In this design |
+|---|---|---|
+| Q1 | Send dialogs to every client on a capable server; older clients are the server owner's concern. | No ViaVersion lookup, no per-client downgrade. |
+| Q2 | No Bedrock yet. | §8 describes a seam only; master §14.3 stays open. |
+| Q3 | No client `run_command` or `dynamic/run_command`. | Server flows only; `suggest_command` runs nothing. |
+| Q4 | `dialog.submit` reaches only the dialog's host. | `firedBy: dialog`, never forwarded to `rule` documents. |
+| **Q5 (open)** | Pause-menu additions and Quick Actions? | **Recommended: defer**, not reject. Later, an option would declare them as registry tags at startup, restart-required like paintings, with their registry sync and admission qualified separately. Per-player keys or gated inline content never go into the public registry sent at join; such a button opens its dialog through an authenticated server route. The tag and restart behavior were not probed in this revision. |
+| Q6 | Allocate the codes after the HUD's. | The HUD's block is reserved; this design took `MTR-0132` to `MTR-0139` from `--next-mtr`. |
+| Q7 | Design the views first. | Done (views.md). What dialogs need from every kind is in views.md §20, not in a parallel stack. |
+| Q8 | Keep the HTML; derive the PNG when needed. | §14, shared with GUI images. |
+| Q9 | Track map canvases separately. | #453. |
+
+views.md §14.1 also stands: session state declared per instance (and kept by Back), shared data by key only, one verb set,
+an internal SPI with a public facet, separate milestones, GUIs reactive by default with no legacy switch, and dialogs reactive only
+when the author opts in, with the safeguards for editable inputs.
+
+### 16.2 The owner's review of this design (2026-11-30)
+
+| Point | Decision | Where |
+|---|---|---|
+| A dialog opened over a GUI | Keep the GUI underneath, with its items, instead of closing it and reopening a fresh one on Back. | §7.3, views.md §20 |
+| T28's admission | Expressible in the program alone; no `server.properties` change. | §12.2 |
+| Player text inserted into console commands | A load warning with an explicit opt-in, not a refused step; built for every host in #508. | §6.3, §11 |
+| Bugs found while designing | Filed as #506 (code-mode creates carry the editor's starter behavior) and #507 (`run_command` reports success for console and `op` senders even when the command failed). | §12.2 |
+
+No decision here touches money, licensing, Geyser timing or a public API.

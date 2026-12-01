@@ -502,6 +502,10 @@ bus, once per layer, targeting `layers.<index>` so the editor opens that layer:
 | `MTR-0131` | warning | A `view.open` bound a key to a view that reads no keyed variable (views.md §6.2, §19, the placeholder `MTR-V04`): the key names no value there. The view is opened bound all the same, so `view.key` and `view.refresh {key}` still see it. Reported when the step runs, once per view per reload. Remove the `key:`, or read the keyed state the key was meant for. |
 | `MTR-0055` | error | An actor asked an operation without the permission node it needs (`materione.gui.open`; for an authoring transaction, `materione.edit.<pack>`, reported once per refused operation). Nothing happens. |
 
+The dialog design reserves `MTR-0132`–`MTR-0139`; [dialogs.md](dialogs.md) §11 gives each one's severity, the field it
+points at, and how to recover. None is emitted until its implementation row lands. `MTR-0139` (a console command that inserts
+player-controlled text: a warning, with an opt-in) applies to every host and is built by #508.
+
 The pipeline's duplicate-id rule (plugin.md §4.2, #194) adds one code:
 
 | Code | Severity | Meaning and recovery |
@@ -718,6 +722,11 @@ the program does not run. The editor's test compares the table in `webui/src/lib
 Mojang churns components every release; blast radius of an update = one implementation + one
 descriptor delta. `content/`, `behavior/`, `pack/` consume capabilities, never versions.
 
+**Dialogs (#6, proposed correction):** `PlatformDescriptors` advertises `DIALOGS` on the floor today.
+Install it only after the modern adapter can link the complete show/response API, independent of the
+capability for registry paintings. Even the inspected 1.21.6 Paper API lacks those classes. Compile
+and edit inline dialogs on every supported server; gate presentation, not content ([dialogs.md](dialogs.md) §§2, 9–10).
+
 ### 6.1 The text pipeline (master §5.7)
 
 Authored player-visible text reaches Adventure components through one entry point,
@@ -877,6 +886,10 @@ The one-line rule: **the server stays up, the diagnostics say why, and nothing i
 ---
 
 ## 9. Performance budgets (architecture-level, verified in CI benchmarks)
+
+**Proposed for #6, not measured:** median ≤ 1 ms for the bounded 32-input/64-button frame + offer,
+≤ 50 µs for accepted bounded ingress before the entity hop. Report mapping/send separately; include a no-payload-access
+drop test and retained memory limits ([dialogs.md](dialogs.md) §§6.3, 13.1). Shared view scheduling retains its existing budgets.
 
 | Operation | Budget | Notes |
 |---|---|---|

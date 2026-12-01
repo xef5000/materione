@@ -209,8 +209,8 @@ they are the model the owner did **not** choose for presets: a recipe expands in
 | S2, a generic key | `preset: {id: materione:backpack, rows: 2, title: "&6Satchel"}` | `mechanics: [backpack]` must load forever as an alias (master §5.5); the editor writes S2 only for new declarations, and an untouched file keeps S1 (§5.6). Two spellings of one thing. |
 
 S1 holds for items because the `mechanics:` list is already "named bundles with parameters" (master §8.1) and the editor's module rows are
-drawn from it (web.md §6). A generic key is still needed for hosts that have no `mechanics:` list (a block, a GUI); that is additive, not
-the backpack's, and its spelling is decided when the first such preset is designed.
+drawn from it (web.md §6). Hosts without `mechanics:` use the proposed `preset: {id, params}` when their resolver lands
+([dialogs.md](dialogs.md) §12.1); the item format does not change.
 
 **(ii) Where definitions live. Answered: L1, a content type, user-extensible (Q2).**
 
@@ -489,7 +489,7 @@ recorded there; part (i) is settled for items only; (iii) pinning and versioning
 
 | # | Question | Options | Answer |
 |---|---|---|---|
-| **Q1** | The preset spelling on items (master §14.7 (i)) | S1 keep `mechanics: [backpack: {rows, title}]`; S2 a generic `preset:` key | **S1 for items** (no file migrates). A generic key for hosts with no `mechanics:` list is decided when the first such preset is designed. |
+| **Q1** | The preset spelling on items (master §14.7 (i)) | S1 keep `mechanics: [backpack: {rows, title}]`; S2 a generic `preset:` key | **S1 for items** (no file migrates). For the first hosts without mechanics, see [dialogs.md](dialogs.md) §12.1: `preset: {id, params}`. Same resolver, not a second representation for items. |
 | **Q2** | Where preset definitions live (master §14.7 (ii)) | L1 a `preset` content type (data in packs); L2 a Java registry like the `Recipe` SPI | **L1, and user-extensible:** the built-in pack ships `backpack`; content makers author their own presets in their own packs (§4.4, §7.1, rows T, D, E). |
 | **Q3** | Downgrade across Phase B's format change (§5.2) | Dual-write `backpack-data` for a deprecation window; or adopt and document that an older build sees adopted backpacks as empty | **Adopt and document**; no dual-write. |
 | **Q4** | Nesting: may a backpack go inside a backpack by default? | Allow (today's behavior, bounded by the cap); deny by default with a preset parameter to allow (needs need 8) | **Deny by default**, `allow_nested: true` to opt in; existing nested stacks can always be taken out. |

@@ -50,6 +50,10 @@ hand", never "this block does not render".
 
 ## Assertion modes
 
+For the planned native-dialog build, [the QA manifest in dialogs.md §13.2](../docs/architecture/dialogs.md)
+names the client journeys to add with each implementation slice. A design entry is not a runnable
+test or a ledger pass. Floor fallback belongs to the headless harness, not this 26.x client catalog.
+
 - **`auto`** — the runner judges: console replies (RCON), server-log markers
   (the `MATERIONE-*` contract), client chat polling, client-side Groovy
   (`ctx.exec`), snapshots. Deterministic, no eyes needed.
