@@ -101,9 +101,9 @@ public final class TitleAction implements ActionType<TitleAction.Params> {
         if (fadeOut.isEmpty()) {
             return ActionOutcome.refused(DiagnosticCodes.QUANTITY_REFUSED, params.fadeOut().refusal("fade_out", context));
         }
-        Component main = MaterioneText.parse(params.title().render(context));
+        Component main = MaterioneText.parse(params.title().renderDisplay(context));
         Component sub = params.subtitle()
-                .map(text -> MaterioneText.parse(text.render(context)))
+                .map(text -> MaterioneText.parse(text.renderDisplay(context)))
                 .orElse(Component.empty());
         player.showTitle(Title.title(main, sub, Title.Times.times(
                 ticks(fadeIn.getAsInt()), ticks(stay.getAsInt()), ticks(fadeOut.getAsInt()))));
@@ -120,8 +120,8 @@ public final class TitleAction implements ActionType<TitleAction.Params> {
             return CompletableFuture.completedFuture(ActionOutcome.failed("event has no player"));
         }
         var scoped = reads.captureOrigin();
-        return ResolvedText.resolve(params.title(), context, scoped)
-                .thenCompose(title -> ResolvedText.resolve(params.subtitle(), context, scoped)
+        return ResolvedText.resolveDisplay(params.title(), context, scoped)
+                .thenCompose(title -> ResolvedText.resolveDisplay(params.subtitle(), context, scoped)
                         .thenCompose(subtitle -> Quantities.resolve(context, scoped,
                                 params.fadeIn(), params.stay(), params.fadeOut())
                                 .thenCompose(timings -> reads.on(threading(), () -> execute(

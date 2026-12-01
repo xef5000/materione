@@ -74,7 +74,7 @@ public final class BroadcastAction implements ActionType<BroadcastAction.Params>
 
     @Override
     public ActionOutcome execute(Params params, LogicContext context) {
-        var message = MaterioneText.parse(params.text().render(context));
+        var message = MaterioneText.parse(params.text().renderDisplay(context));
         Player player = context.facet(Facets.PLAYER).orElse(null);
         switch (params.scope()) {
             case SERVER -> Bukkit.broadcast(message);
@@ -109,7 +109,7 @@ public final class BroadcastAction implements ActionType<BroadcastAction.Params>
     @Override
     public CompletionStage<ActionOutcome> executeResumable(Params params, LogicContext context, ReadExecutor reads) {
         var scoped = reads.captureOrigin();
-        return ResolvedText.resolve(params.text(), context, scoped).thenCompose(text -> {
+        return ResolvedText.resolveDisplay(params.text(), context, scoped).thenCompose(text -> {
             CompletionStage<Optional<TemplateText>> target = params.scope() == Scope.SERVER
                     ? CompletableFuture.completedFuture(params.target())
                     : ResolvedText.resolve(params.target(), context, scoped);

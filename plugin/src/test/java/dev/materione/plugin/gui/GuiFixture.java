@@ -527,7 +527,11 @@ public final class GuiFixture {
                     case "getHealth" -> 20.0;
                     case "getLevel" -> 3;
                     case "sendMessage" -> {
-                        messages.add(String.valueOf(args[0]));
+                        // what the client shows: the plain text of a component
+                        messages.add(args[0] instanceof net.kyori.adventure.text.Component component
+                                ? net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText()
+                                        .serialize(component)
+                                : String.valueOf(args[0]));
                         yield null;
                     }
                     case "hashCode" -> id.hashCode();

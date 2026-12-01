@@ -1,0 +1,9 @@
+# Displayed text shows a value a player controls as written (logic.md section 47, #511): /echo <text> sends the typed text back
+# to the sender inside the author's own formatting. A tag, an & code or an emoji in the typed text is shown as written.
+echo:
+  description: "Harness and QA: send a typed text back, shown as written"
+  names: [echo]
+  args:
+    - {name: text, type: string}
+  do:
+    - message: "<gold>MATERIONE-ECHO ${args.text}"

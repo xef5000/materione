@@ -141,14 +141,15 @@ final class CompileUnit {
      * step still loads and runs.
      */
     void checkPrivilegedTexts(java.util.List<dev.materione.api.logic.StepDeclarations.PrivilegedText> texts, StepPath path) {
-        var sources = new PlayerText.Sources(context.arguments, context.lookup::variable);
+        var sources = new dev.materione.behavior.expr.PlayerText.Sources(context.arguments, context.lookup::variable);
         for (var text : texts) {
             if (text.source() == null || !text.source().contains("${")) {
                 continue;
             }
             var found = new LinkedHashSet<String>();
             for (Expression expression : Template.compile(text.source(), context.lookup.functions()).expressions()) {
-                found.addAll(PlayerText.in(expression.tree(), sources));
+                found.addAll(dev.materione.behavior.expr.PlayerText.in(expression.tree(), sources,
+                        dev.materione.behavior.expr.PlayerText.Purpose.COMMAND));
             }
             if (!found.isEmpty()) {
                 problem(DiagnosticCodes.PLAYER_TEXT_IN_COMMAND, Severity.WARN, path,

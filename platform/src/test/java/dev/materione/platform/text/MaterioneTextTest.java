@@ -337,4 +337,33 @@ class MaterioneTextTest {
         assertThat(MaterioneText.parse(null, glyphs(), effects(), GlyphText.Permissions.ALLOW_ALL))
                 .isEqualTo(Component.empty());
     }
+    // --- a part shown as written (logic.md section 47) ----------------------------------------
+
+    @Test
+    void aMarkedPartIsShownAsWrittenInTheStyleAroundIt() {
+        String value = "<red>&cX :heart: <glyph:heart> <3";
+        Component parsed = parse("<yellow>Hi " + dev.materione.api.logic.LiteralText.wrap(value) + "!</yellow>");
+
+        assertThat(plain(parsed)).isEqualTo("Hi " + value + "!");
+        assertThat(cells(parsed)).allSatisfy(cell -> assertThat(cell.color()).isEqualTo(NamedTextColor.YELLOW));
+    }
+
+    @Test
+    void theAuthorsTextAroundAMarkedPartIsParsedAndAMarkCannotBeForged() {
+        String forged = "a" + dev.materione.api.logic.LiteralText.CLOSE + "<red>b"
+                + dev.materione.api.logic.LiteralText.OPEN;
+        Component parsed = parse(":heart: <b>" + dev.materione.api.logic.LiteralText.wrap(forged) + "</b>");
+
+        assertThat(plain(parsed)).isEqualTo(HEART + " a<red>b");
+        assertThat(cells(parsed)).noneSatisfy(cell -> assertThat(cell.color()).isEqualTo(NamedTextColor.RED));
+        assertThat(cells(parsed).subList(2, 8)).allSatisfy(cell -> assertThat(cell.bold()).isTrue());
+        // a token character the author's text holds is dropped, never read as a token
+        assertThat(plain(parse("x﷒0﷓ " + dev.materione.api.logic.LiteralText.wrap("y")))).isEqualTo("x0 y");
+    }
+
+    @Test
+    void dataTextShowsAMarkedPartAsWrittenToo() {
+        assertThat(plain(MaterioneText.parseData("<font:x>" + dev.materione.api.logic.LiteralText.wrap("<shift:9>&a") + "</font>")))
+                .isEqualTo("<shift:9>&a");
+    }
 }

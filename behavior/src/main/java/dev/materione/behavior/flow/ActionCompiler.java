@@ -84,7 +84,7 @@ final class ActionCompiler {
      * so its roots are checked at load like any expression; the value is read when the step runs.
      */
     Quantity waitTicks(Object ticks, StepPath path) {
-        var recorder = new RecordingExpressions(unit.context.lookup.functions());
+        var recorder = new RecordingExpressions(unit.context.lookup.functions(), unit.context.lookup::variable);
         try {
             var reader = Shapes.reader(new LinkedHashMap<>(Map.of("ticks", ticks)), recorder, unit.context.environment);
             Quantity quantity = Quantity.integerOr(reader, "ticks", 0, 0, (int) WaitStep.MAX_TICKS);
@@ -123,7 +123,7 @@ final class ActionCompiler {
 
     /** Captures the type's parameter type so parse and bind agree on it. */
     private <P> Step bind(String key, ActionType<P> type, Object payload, Object chance, Object delay, StepPath path) {
-        var recorder = new RecordingExpressions(unit.context.lookup.functions());
+        var recorder = new RecordingExpressions(unit.context.lookup.functions(), unit.context.lookup::variable);
         ActionDescription description = type.describe();
         var reader = Shapes.reader(
                 Shapes.paramsOf(key, description.shorthand(), payload), recorder, unit.context.environment);

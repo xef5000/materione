@@ -9,6 +9,13 @@ releases may change file formats, settings and the public API.
 
 ### Added
 
+- **Displayed text shows a value a player controls as written, and `formatted()` keeps formatting the server wrote (#511,
+  logic.md section 47).** A `string` argument, a view's arguments or key, a `string` variable or a dialog input inserted into
+  a `message`, `broadcast`, `actionbar`, `title`, `stack.edit` name or lore, or a GUI slot's name or lore was read
+  as formatting, so a player could spoof a colored prefix or insert glyphs and shifts. It is now shown as written in the style
+  around it: no tag, `&` code, glyph marker, emoji or PlaceholderAPI token in it is read. The author's own formatting, server
+  facts and numbers format as before. A pack that keeps formatting in a string variable (a rank prefix) wraps the read in
+  `formatted(...)`.
 - **A console command that inserts text a player controls loads with a warning, and `word()` inserts one safe word (#508,
   logic.md section 46).** A `run_command` sent as the console or as `op` runs with every permission, so a `string` command
   argument, a view's arguments or key, a `string` variable or a dialog input inserted into it puts part of the command in a

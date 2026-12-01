@@ -161,7 +161,7 @@ public final class StackEditAction implements ActionType<StackEditAction.Params>
     private static CompletionStage<Optional<String>> render(
             Optional<TemplateText> text, LogicContext context, ReadExecutor reads) {
         return text.isEmpty() ? CompletableFuture.completedFuture(Optional.empty())
-                : text.get().renderResumable(context, reads).thenApply(Optional::of);
+                : text.get().renderDisplayResumable(context, reads).thenApply(Optional::of);
     }
 
     private static CompletionStage<Optional<List<String>>> renderAll(
@@ -172,7 +172,7 @@ public final class StackEditAction implements ActionType<StackEditAction.Params>
         List<String> out = new ArrayList<>();
         CompletionStage<Void> chain = CompletableFuture.completedFuture(null);
         for (TemplateText line : lines.get()) {
-            chain = chain.thenCompose(ignored -> line.renderResumable(context, reads)).thenAccept(out::add);
+            chain = chain.thenCompose(ignored -> line.renderDisplayResumable(context, reads)).thenAccept(out::add);
         }
         return chain.thenApply(ignored -> Optional.of(out));
     }

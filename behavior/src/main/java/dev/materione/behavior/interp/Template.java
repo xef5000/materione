@@ -58,6 +58,53 @@ public final class Template {
             return out.toString();
         }
 
+        /**
+         * Renders the template as runs for displayed text (logic.md section 47): authored text and plain values, and the
+         * value of each expression {@code literal} flags (by its index in {@link #expressions()}) as a run of its own,
+         * to be shown as written. Placeholders are the caller's.
+         */
+        public List<dev.materione.api.logic.LiteralText.Part> renderParts(EvaluationContext context, boolean[] literal) {
+            var parts = new ArrayList<dev.materione.api.logic.LiteralText.Part>();
+            int index = 0;
+            for (Segment segment : segments) {
+                if (segment.literal() != null) {
+                    parts.add(new dev.materione.api.logic.LiteralText.Part(segment.literal(), false));
+                } else {
+                    String value = Expressions.stringify(segment.expression().eval(context));
+                    parts.add(new dev.materione.api.logic.LiteralText.Part(value, literal[index++]));
+                }
+            }
+            return parts;
+        }
+
+        /** {@link #renderParts}, retaining prior runs across scheduled reads. */
+        public CompletionStage<List<dev.materione.api.logic.LiteralText.Part>> renderPartsResumable(
+                LogicContext context, ReadExecutor executor, boolean[] literal) {
+            var reads = ResumableExpressions.reads(context, executor);
+            var parts = new ArrayList<dev.materione.api.logic.LiteralText.Part>();
+            CompletionStage<Void> result = CompletableFuture.completedFuture(null);
+            int index = 0;
+            for (Segment segment : segments) {
+                boolean shownAsWritten = segment.literal() == null && literal[index];
+                if (segment.literal() == null) {
+                    index++;
+                }
+                result = result.thenCompose(ignored -> {
+                    if (!executor.active()) {
+                        return CompletableFuture.failedFuture(
+                                new java.util.concurrent.CancellationException("run ended"));
+                    }
+                    if (segment.literal() != null) {
+                        parts.add(new dev.materione.api.logic.LiteralText.Part(segment.literal(), false));
+                        return CompletableFuture.completedFuture(null);
+                    }
+                    return ResumableExpressions.evaluate(segment.expression().tree(), reads).thenAccept(value ->
+                            parts.add(new dev.materione.api.logic.LiteralText.Part(Expressions.stringify(value), shownAsWritten)));
+                });
+            }
+            return result.thenApply(ignored -> List.copyOf(parts));
+        }
+
         /** Renders segments in authored order, retaining prior segments across scheduled reads. */
         public CompletionStage<String> renderResumable(LogicContext context, ReadExecutor executor) {
             var reads = ResumableExpressions.reads(context, executor);

@@ -355,7 +355,7 @@ final class StepCompiler {
         if (!(value instanceof String text) || !(text.contains("${") || text.contains("%"))) {
             return new ArgValue.Literal(Shapes.freeze(value));
         }
-        var recorder = new RecordingExpressions(unit.context.lookup.functions());
+        var recorder = new RecordingExpressions(unit.context.lookup.functions(), unit.context.lookup::variable);
         try {
             String inner = singleExpression(text);
             ArgValue compiled;

@@ -90,6 +90,7 @@ import dev.materione.plugin.logic.function.RoundFunction;
 import dev.materione.plugin.logic.function.StartsWithFunction;
 import dev.materione.plugin.logic.function.TrimFunction;
 import dev.materione.plugin.logic.function.WordFunction;
+import dev.materione.plugin.logic.function.FormattedFunction;
 import dev.materione.plugin.logic.function.UpperFunction;
 import java.util.List;
 import org.bukkit.plugin.Plugin;
@@ -173,6 +174,7 @@ public final class BuiltinLogic {
                 new UpperFunction(),
                 new TrimFunction(),
                 new WordFunction(),
+                new FormattedFunction(),
                 new IsNumberFunction(),
                 new IsPlayerFunction(),
                 new NumberFunction(),
