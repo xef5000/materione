@@ -3858,7 +3858,9 @@ quest_zombies:
    (`LogicSchemas.behavior(description)`).
 3. **The directory is `rules/`; the type is `rule`.** The pipeline derives the type by stripping the trailing "s" (`ParseStage`), as for
    `items/`. `PackLayout.CONTENT_DIRS`, both scaffold tables (core and web, which a test pins byte for byte) and the authoring transaction's
-   "has logic" list name it. The scaffold is a complete, running rule on `player.join`.
+   "has logic" list name it. The scaffold the editor's **New** writes is a complete, running rule on `player.join`. A create that brings
+   its own fields (a code-mode program's `p.rules.create`, a bulk create) starts from the same scaffold without that example rule
+   (`Scaffolds.forCreate`, #506): the rules it adds would otherwise run next to a greeting it never asked for.
 4. **What is a rule document, and what quarantines.** `behavior:` must be a list and `flows:` a mapping; anything else parses to nothing and
    the document is reported with `MTR-0008` and left out of the live shadow, its pack unaffected. Inside a good document, a bad rule
    is the compiler's business: it is skipped alone with `MTR-0021` (an unknown `on:`, a filter the trigger's schema rejects, an unknown
@@ -4623,7 +4625,8 @@ pay:
    action through the thread gateway. Nothing here touches a world or an entity on its own. **Proven on Paper only** (the harness and the unit tests);
    nothing ran on a native Folia server for this issue, as for §39.
 10. **Authoring.** `commands/` is a pack directory (`PackLayout`, both scaffold tables, which a test pins byte for byte, and the authoring
-    transaction's logic stage name it). The scaffold is a complete, running command. `logic.get` and `logic.edit` accept a command document: its
+    transaction's logic stage name it). The scaffold is a complete, running command. A code-mode create keeps it: `do:` is required, so the
+    create sets it and replaces the example step (checked by `CodemodeReplayTest`, #506). `logic.get` and `logic.edit` accept a command document: its
     flow is shown as the one rule of `command.run`, at the path `do`, so step edits address `do.0`, `do.1.then.0` and `flows.<id>.0` (the same
     `InsertStep`, `PatchStep`, `MoveStep`, `RemoveStep`, `AddFlow`, `RemoveFlow` and `RenameFlow` as for a host, `RenameFlow` also rewriting the
     `call`s in `do`), while the rule edits (`AddRule`, `RemoveRules`, `ReorderRules`, `PatchRule`) are refused with a message that points at the

@@ -7,6 +7,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import dev.materione.core.document.LosslessYaml;
 import dev.materione.core.storage.StorageService;
 import dev.materione.testing.golden.GoldenFiles;
 import dev.materione.web.protocol.Wire;
@@ -17,7 +18,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Base64;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -64,7 +67,8 @@ class CodemodeReplayTest {
             String stem = golden.getFileName().toString().replaceFirst("\\.json$", "");
             JsonObject recorded =
                     JsonParser.parseString(Files.readString(golden, StandardCharsets.UTF_8)).getAsJsonObject();
-            JsonObject report = replay(recorded.get("pack").getAsString(), recorded.getAsJsonArray("operations"), corpus.resolve(stem + ".world.json"));
+            JsonObject report = transaction(server(recorded.get("pack").getAsString(), corpus.resolve(stem + ".world.json")),
+                    recorded.get("pack").getAsString(), recorded.getAsJsonArray("operations"), true);
             String json = new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create()
                     .toJson(outcome(stem, report)) + "\n";
             Path target = replayDir.resolve(stem + ".json");
@@ -98,8 +102,98 @@ class CodemodeReplayTest {
         }
     }
 
-    /** One dry run on a fresh server: the sample and world packs, the golden's own pack if it is not one of them, the world file's files and assets. */
-    private JsonObject replay(String pack, JsonArray operations, Path worldFile) throws IOException {
+    /**
+     * A create holds what the program wrote and nothing else (#506): every rule document a corpus program creates holds
+     * exactly the rules its list adds, without the editor's starter rule, and every command it creates runs exactly the
+     * steps it set. Each list is applied for real on a fresh server and the written file is read back.
+     */
+    @Test
+    void aRuleOrCommandAProgramCreatesHoldsOnlyWhatTheProgramWrote() throws IOException {
+        Path codemode = GoldenFiles.fixturesRoot().resolve("golden").resolve("codemode");
+        Path corpus = GoldenFiles.fixturesRoot().resolve("codemode").resolve("corpus");
+        List<Path> goldens;
+        try (Stream<Path> list = Files.list(codemode.resolve("ops"))) {
+            goldens = list.filter(file -> file.toString().endsWith(".json")).sorted().toList();
+        }
+        int checked = 0;
+        for (Path golden : goldens) {
+            String stem = golden.getFileName().toString().replaceFirst("\\.json$", "");
+            JsonObject recorded =
+                    JsonParser.parseString(Files.readString(golden, StandardCharsets.UTF_8)).getAsJsonObject();
+            String pack = recorded.get("pack").getAsString();
+            JsonArray operations = recorded.getAsJsonArray("operations");
+            // what each created rule or command document should hold: its path, its id, and the rule count or do steps
+            Map<String, String> ids = new LinkedHashMap<>();
+            Map<String, Integer> rules = new LinkedHashMap<>();
+            Map<String, Integer> steps = new LinkedHashMap<>();
+            for (JsonElement entry : operations) {
+                JsonObject op = entry.getAsJsonObject();
+                if (!"create".equals(op.get("kind").getAsString())) {
+                    continue;
+                }
+                String type = op.get("type").getAsString();
+                if (!type.equals("rules") && !type.equals("commands")) {
+                    continue;
+                }
+                String id = op.get("id").getAsString();
+                String folder = op.has("folder") && !op.get("folder").isJsonNull() ? op.get("folder").getAsString() + "/" : "";
+                String path = type + "/" + folder + id + ".yml";
+                ids.put(path, id);
+                int set = 0;
+                for (JsonElement edit : op.has("edits") ? op.getAsJsonArray("edits") : new JsonArray()) {
+                    JsonArray field = edit.getAsJsonObject().getAsJsonArray("field");
+                    String last = field.get(field.size() - 1).getAsString();
+                    if (last.equals(type.equals("rules") ? "behavior" : "do")) {
+                        set = edit.getAsJsonObject().getAsJsonArray("value").size();
+                    }
+                }
+                (type.equals("rules") ? rules : steps).put(path, set);
+            }
+            if (ids.isEmpty()) {
+                continue;
+            }
+            for (JsonElement entry : operations) {
+                JsonObject op = entry.getAsJsonObject();
+                if ("logicEdit".equals(op.get("kind").getAsString()) && rules.containsKey(op.get("path").getAsString())) {
+                    for (JsonElement edit : op.getAsJsonArray("edits")) {
+                        if ("addRule".equals(edit.getAsJsonObject().get("op").getAsString())) {
+                            rules.merge(op.get("path").getAsString(), 1, Integer::sum);
+                        }
+                    }
+                }
+            }
+            Server server = server(pack, corpus.resolve(stem + ".world.json"));
+            JsonObject report = transaction(server, pack, operations, false);
+            if (!report.get("applied").getAsBoolean()) {
+                continue; // a list the server refuses writes nothing; its outcome is pinned by the replay above
+            }
+            for (var created : ids.entrySet()) {
+                Path file = server.packs().resolve(pack).resolve(created.getKey());
+                assertThat(file).as(stem + " wrote " + created.getKey()).exists();
+                Object resource = LosslessYaml.parse(Files.readString(file, StandardCharsets.UTF_8)).data()
+                        .get(created.getValue());
+                assertThat(resource).as(stem + ": " + created.getKey()).isInstanceOf(Map.class);
+                Map<?, ?> fields = (Map<?, ?>) resource;
+                if (rules.containsKey(created.getKey())) {
+                    Object behavior = fields.get("behavior");
+                    int count = behavior instanceof List<?> list ? list.size() : 0;
+                    assertThat(count).as(stem + ": the rules in " + created.getKey()).isEqualTo(rules.get(created.getKey()));
+                } else {
+                    Object flow = fields.get("do");
+                    int count = flow instanceof List<?> list ? list.size() : 0;
+                    assertThat(count).as(stem + ": the steps of " + created.getKey()).isEqualTo(steps.get(created.getKey()));
+                }
+                checked++;
+            }
+        }
+        assertThat(checked).as("rule and command documents the corpus creates and applies").isPositive();
+    }
+
+    /** A fresh server's ops and its content packs directory. */
+    private record Server(RpcDispatcher dispatcher, Path packs) {}
+
+    /** A fresh server: the sample and world packs, the golden's own pack if it is not one of them, the world file's files and assets. */
+    private Server server(String pack, Path worldFile) throws IOException {
         Path root = Files.createTempDirectory(temp, "server");
         StorageService.StorageState storage = new StorageService().init(root);
         for (String fixturePack : EditorDemoSnapshotTest.PACKS) {
@@ -144,10 +238,15 @@ class CodemodeReplayTest {
                 }
             }
         }
+        return new Server(dispatcher, storage.contentPacksDir());
+    }
+
+    /** The operations through the real {@code authoring.transaction} op, as a dry run or applied. */
+    private static JsonObject transaction(Server server, String pack, JsonArray operations, boolean dryRun) {
         JsonObject request = object("pack", pack);
-        request.addProperty("dryRun", true);
+        request.addProperty("dryRun", dryRun);
         request.add("operations", operations);
-        return call(dispatcher, "authoring.transaction", request);
+        return call(server.dispatcher(), "authoring.transaction", request);
     }
 
     private static JsonObject call(RpcDispatcher dispatcher, String op, JsonObject payload) {

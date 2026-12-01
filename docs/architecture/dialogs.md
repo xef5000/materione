@@ -643,8 +643,8 @@ gate.rules.add(m.triggers.playerJoin(), () => ({
   cannot notice a game-mode command that failed; the dialog still blocks an unmodified client. A server that wants to close that
   gap adds a timer rule (#332) that puts unaccepted players back into spectator every few seconds; the benchmark program does not
   need it.
-- **The greeting.** Until #506 is fixed, `p.rules.create` also stages the editor's starter rule, which greets every player on
-  join. It is a greeting, not part of admission, and it is not counted among the program's `addRule` edits.
+- **No greeting.** `p.rules.create` starts from an empty rule document; until #506 it also carried the editor's starter rule,
+  which greeted every player on join.
 
 **Row K's exit.** The program stages three creates (the variable, the dialog, the rule document), their fields and three
 `addRule` edits; the sandbox cannot apply them. Row K passes only when this corpus program type-checks, stages, seals and replays

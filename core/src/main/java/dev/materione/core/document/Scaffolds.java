@@ -49,6 +49,27 @@ public final class Scaffolds {
     }
 
     /**
+     * The text a create that brings its own fields starts from: an authoring transaction (a code-mode program) or a bulk
+     * create. It is the scaffold of {@link #forPath} without a rule document's example rule, which would run next to the
+     * rules the create adds. A command's example step needs no such care: {@code do:} is required, so a create sets it
+     * and the field edit replaces the example. Every other type's scaffold holds defaults and comments only, and is the
+     * same.
+     *
+     * @param path pack-relative path; the first segment picks the scaffold
+     * @param id   resource id — defaults to the file's base name
+     */
+    public static String forCreate(String path, String id) {
+        String dir = path.contains("/") ? path.substring(0, path.indexOf('/')) : "";
+        if (!dir.equals("rules")) {
+            return forPath(path, id);
+        }
+        String name = sanitize(id != null && !id.isBlank() ? id : baseName(path));
+        return "# " + name + " — created by the Materione editor\n"
+                + name + ":\n"
+                + "  description: \"" + display(name) + "\"\n";
+    }
+
+    /**
      * The starter body of a new template that serves one type directory — a
      * single field that type declares, so the template is a valid partial
      * definition of it from the first save (a template needs at least one
