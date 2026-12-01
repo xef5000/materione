@@ -626,6 +626,12 @@ releases may change file formats, settings and the public API.
   `codemode-stale.pw.ts` (browser, reproduces the bug without the fix); QA
   `editor.browser-codemode-open-views-follow-transaction` (not run, not blessed). The cloud editor's static bundle changes: the
   owner deploys.
+- **A rule document that a code-mode program creates holds only the rules the program adds (#506, logic.md section 37).**
+  Program creates started from the editor's starter file, so `p.rules.create(...)` also staged a working `player.join` rule
+  that greeted every joining player next to the program's own rules (benchmark programs T06, T10, T15, T17, T20 and F5 all had
+  it). A create that brings its own fields, through an authoring transaction or a bulk create, now starts from a rule document
+  with no rule. The editor's **New → Rule** keeps its running example. Commands were not affected: their `do:` is required, so a
+  create always replaces the example step, and a replay test now checks that it does.
 - **A currency file with its fields at the top level now defines its currency, and a file that defines nothing says so (#469,
   logic.md section 18, plugin.md section 5).** `currencies/gems.yml` holding `integration: xp` and `display_name: Gems` is the
   currency `shop:gems`, named by the file, which is the form a single-currency file takes; the keyed form (`gems:` then the

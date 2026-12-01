@@ -46,6 +46,31 @@ class ScaffoldSchemaConsistencyTest {
         checkTemplateStarter("blocks", "base_lamp", new BlockType());
     }
 
+    /**
+     * A create that brings its own fields (a code-mode program, a bulk create) starts from the scaffold without a rule
+     * document's example rule (#506); every other type's starter is the editor's own. A command keeps its example step
+     * because {@code do:} is required, so a create always replaces it; {@code CodemodeReplayTest} checks that it does.
+     */
+    @Test
+    void aCreateStartsFromTheScaffoldWithoutARuleDocumentsExampleRule() {
+        for (String dir : Scaffolds.SCAFFOLD_TYPES) {
+            if (!dir.equals("rules")) {
+                assertThat(Scaffolds.forCreate(dir + "/probe.yml", null))
+                        .as("%s: a create starts from the editor's starter", dir)
+                        .isEqualTo(Scaffolds.forPath(dir + "/probe.yml", null));
+            }
+        }
+        assertThat(new dev.materione.content.commands.CommandType().describe().parameters())
+                .anyMatch(parameter -> parameter.id().equals("do") && parameter.required());
+
+        String rule = Scaffolds.forCreate("rules/quest_zombies.yml", null);
+        assertParses(rule, "quest_zombies");
+        Map<?, ?> ruleFields = (Map<?, ?>) singleRoot(rule, "quest_zombies").get("quest_zombies");
+        assertThat(ruleFields.keySet()).extracting(String::valueOf).containsExactly("description");
+        assertThat(new dev.materione.content.rules.RuleType().describe().parameters())
+                .noneMatch(dev.materione.api.registry.ParameterSchema::required);
+    }
+
     /** The New GUI starter is a valid three-row chest: it parses with every layer accepted and no diagnostics. */
     @Test
     void newGuiStarterParsesWithEveryLayerAccepted() {

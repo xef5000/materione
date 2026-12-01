@@ -1089,11 +1089,12 @@ public final class AuthoringApiImpl implements AuthoringApi {
     }
 
     /**
-     * The text of a new document of the type {@code path} lies in: the type's scaffold, with the display name set
-     * when the scaffold has one. {@code bulk}'s {@code CREATE} and the authoring transaction share it.
+     * The text of a new document of the type {@code path} lies in: the type's scaffold for a create that brings its own
+     * fields ({@link Scaffolds#forCreate}, no example rule or command step), with the display name set when the scaffold
+     * has one. {@code bulk}'s {@code CREATE} and the authoring transaction share it.
      */
     static String newDocumentText(String path, String resourceId, String displayNameOrNull) {
-        String scaffold = Scaffolds.forPath(path, resourceId);
+        String scaffold = Scaffolds.forCreate(path, resourceId);
         String name = displayNameOrNull == null || displayNameOrNull.isBlank()
                 ? null : displayName(displayNameOrNull);
         return name != null && scaffold.contains("display_name:")
