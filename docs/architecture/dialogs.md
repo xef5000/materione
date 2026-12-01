@@ -30,6 +30,8 @@ Then opened `guilogic:live`, showed a vanilla notice, and ran `minecraft:dialog 
 the client held the **same `ChestMenu` instance** during and after the notice. This tests vanilla presentation, not a Materione dialog,
 server custody, or safe cross-kind replacement. A client preserving a screen isn't a server ownership protocol.
 
+Three codec details matter for authors. In that client, `NoticeDialog.DEFAULT_ACTION` has no click action; `DialogScreen.runAction` can enter `WaitingForResponseScreen` without sending anything. `DialogScreen.onClose` uses `CLOSE` even when the ordinary button uses `NONE`. `Screen.insertText` is a no-op unless a destination screen overrides it. The adapter must not advertise a reply, dismissal or chat draft on those paths. JShell on vanilla `NumberRangeInput.RangeInfo.computeScaledValue(1f)` returned **4** for the unstepped range `[-16777216, 3]`, and **9** for `[0, 10]` with step 4 and no explicit initial. Finite endpoints alone are not proof that the rightmost click is legal.
+
 **Not verified in a running client/server pair:** a button entering and leaving the waiting screen (invoking `onClose()` did not exercise that branch), prompt focus, supported component styling/fonts, glyph alignment, codec boundary values across supported builds and delivery on native Folia. Row R tests these against [the local probe](../probe.md). Treat the widget fields below as *our contract* mapped by each adapter, not undocumented vanilla defaults or a promise about translated clients. No assumption about a close acknowledgement, an update packet on future clients, or a ViaBackwards translation. No pre-join dialogs: the engine needs a player.
 
 ## 3. File, frame, offer
@@ -64,7 +66,7 @@ report:
         - message: "Thanks, ${player.name}."
 ```
 
-`reports:last_reason` is a declared player string, not an implicit field in a form database. A render resolves stored text via the normal expression/text pipeline, item and list sources via their existing SPIs. `open`, `behavior` and `flows` are their existing grammars. `external_title` defaults to `title`; `close_on_escape` defaults true. `pause` defaults false in Materione; `after_action: close | stay | wait` defaults `close` (`stay` maps to `none`, `wait` to `wait_for_response`; disallow `stay` with `pause`). `fallback` is an optional ordinary step list (§10); `rerender` defaults `off`. No “submit N commands” sublanguage.
+`reports:last_reason` is a declared player string, not an implicit field in a form database. A render resolves stored text via the normal expression/text pipeline, item and list sources via their existing SPIs. `open`, `behavior` and `flows` are their existing grammars. An effective `title` is required; `external_title` defaults to it. `close_on_escape` defaults true. `pause` defaults false in Materione; `after_action: close | stay | wait` defaults `close` (`stay` maps to `none`, `wait` to `wait_for_response`; disallow `stay` with `pause`). `fallback` is an optional ordinary step list (§10); `rerender` defaults `off`. No “submit N commands” sublanguage.
 
 ### 4.1 Layout and buttons
 
@@ -78,7 +80,11 @@ report:
 
 A server button has `id`, `label`, optional `tooltip`, `width` (1–1024), `visible_if`. An `id` is a stable filter, never the translated label or list position. `buttons: {source: …, id: …, label: …, filter: …, sort: …, limit: …}` uses the GUI list-source binding and entry templates. Unique ids **after expansion**, at most 64 offered buttons including the exit; duplicate, empty required grid or missing required control fails the render rather than misrouting. Never hide a required confirmation button and silently turn it into the opposite action.
 
+`columns`, when present, is a positive integer. An omitted notice button or explicit `dismiss` requires `after_action: close`. `wait` requires a server reply route on **every** actionable button (including an exit or native server link); diagnose incompatible combinations before show. Vanilla Back eventually becoming available is not a response from the server.
+
 A `client` button instead takes one described variant: `dismiss`, `open_url {url}`, `copy_to_clipboard {text}`, `suggest_command {text}`, or `show_dialog {dialog}`. Validate the final URL after interpolation (absolute HTTP(S), valid host, no control chars). No command execution or arbitrary custom payload passthrough. A suggested command is not submitted by Materione. `show_dialog` inlines **display-only** content: transitively no server button, rules, gate, args, editable inputs, dynamic source, fallback or reactive policy. Detect cycles, max depth 4 and a bounded total expanded frame (§6). Otherwise offer a fix to make it a server navigation button; do not strip the gate. This preserves static navigation without sharing a capability with a screen the server never opened. `change_page` is book navigation, not a dialog control. Client actions cannot promise `dialog.submit` or an immediate close event.
+
+Expose `suggest_command` only for a qualified text-insertion destination. An ordinary server open cannot establish one: report the variant unavailable and suggest `copy_to_clipboard` instead, not “click to open chat”.
 
 ### 4.2 Bodies
 
@@ -88,16 +94,20 @@ Ordered tagged entries: `text {text, width?}` (1–1024); `item {item, descripti
 
 | `type` → result | Authored fields in addition to `key`, `label` |
 |---|---|
-| `text` → string | `initial`, `width`, `label_visible`, `max_length` (32 by default, ≤ 2048), `multiline {height?, max_lines?}`, `trim` (default false). Optional whole-value `pattern` using a **linear-time** subset, compiled at load; no arbitrary backtracking regex on a player thread. |
+| `text` → string | `initial`, `width`, `label_visible`, `max_length` (1–2048, default 32), `multiline {height?, max_lines?}` (positive line count), `trim` (default false). Optional whole-value `pattern` using a **linear-time** subset, compiled at load; no arbitrary backtracking regex on a player thread. |
 | `boolean` → boolean | `initial`, `on_true`, `on_false` (vanilla string representations; not custom truth values) |
 | `option` → string | `width`, `label_visible`, nonempty `options`: `{id, display?, initial?}` entries or list source plus id/display templates; ≤ 256, unique ids, at most one initial. The id, not display text, is returned. |
 | `number` → number | `start`, `end`, `step?`, `initial?`, `width`, `label_format?`. All finite and representable on the host's float grid, start < end, positive step. |
 
-Keys are unique ASCII `[a-z0-9_]{1,32}`; at most 32 inputs. Default values and offered values must satisfy the *same* validator used on return. Widths of text/option/range controls are 1–1024; multiline height 1–512. Re-evaluate the **aggregate** size after expanding sources/templates; do not send a form whose permitted answer cannot fit the host budget.
+Keys are unique ASCII `[a-z_][a-z0-9_]{0,31}`, so every accepted key works in `input.<key>`; at most 32 inputs. Validate defaults with the same constraints as returns. The server counts logical lines; the client's multiline limit also counts **font-wrapped** lines. A long default may be displayed and returned as empty, not missing. Never use a default as proof an answer was given. Widths of text/option/range controls are 1–1024; multiline height 1–512. Re-evaluate the **aggregate** size after expanding sources/templates; do not send a form whose permitted answer cannot fit the host budget.
+
+Check range compatibility **before showing** the control. Require finite monotone native quantization over its reachable slider interval (including intermediate arithmetic), with both extreme outputs inside the authored bounds. If the adapter cannot establish that, refuse the range; do not widen bounds or punish a normal click. A stepped range need not reach either authored endpoint.
 
 **When Mojang adds a widget:** register one variant in the appropriate family (layout, body, input, client action). Its entry owns its field schemas, compiler/read extraction, bounds and availability; an input also declares its result type and decoder. Add one mapping to a host that can render it, one round-trip/golden and one mapping test. No switch in the rules engine, editor or SDK; no new renderer protocol required for unrelated hosts. A new *kind of schema* (not a new value of a discriminator) can require a generic generator/inspector change. Nothing pretends a vanilla client can implement an arbitrary addon widget: sugar must lower to supported nodes, or declare an unavailable capability.
 
 **One schema:** extend the common parameter description with a discriminated object (`type`, named variant family, variant fields and constraints), usable nested or in a list. `layout` is one such object; `body`, `inputs` are lists. A button schema is shared across variants. `authoring.describe` publishes these entries; `DialogType` delegates to them rather than checking a second enum. Editor and generic generator traverse the same descriptors, emitting e.g. a union that rejects a `buttons` grid on `confirmation`. Today `generate.ts:typeOfParam` handles nested lists, GUI layer entries and raw JSON, **not** this union. Implement the generic facility, not `if (type === "dialog")` in TypeScript. Document-bound `input.*` completions/load checks come from the compiled declaration; the generated trigger context initially promises only a readonly map of declared scalar result types, not dependent TypeScript inference.
+
+Describe the wildcard's **union of value types** once and generate `ContextValue<string | number | boolean>` at each key. A raw wildcard yields `unknown`; three entries with the same path are not a union. Exercise both cases in generic generator goldens.
 
 ## 5. The rule boundary
 
@@ -123,9 +133,9 @@ Ignore foreign identifiers and non-game connections. For our prefix, charge a co
 ### 6.2 Decide on the player owner
 
 1. Hop by the gateway. Recheck connection identity (UUID alone survives a reconnect), current foreground instance, frame nonce, monotonic deadline and definition/dependency revision **after** the hop. The live shadow used at this decision is the linearization point: an accepted run pins that compiled host; no mixing an old button table with new behavior. Limit log counters by known player/reason, never by submitted value/nonce.
-2. Reject a missing, extra or mistyped field. Empty inputs accept only an absent/empty compound. Text: bound raw bytes and UTF-16 length before normalization (`max_length` in UTF-16 units); reject malformed surrogates, C0/C1 except LF in multiline, section-sign formatting, too many lines or failed pattern. Apply the declared trim before the pattern. Boolean: exact byte 0/1. Option: exact string id among **this viewer's offered options**. Number: exact finite float, in bounds; when stepped, accept only canonical float results of the adapter's slider quantizer (including clamped endpoints), not an arbitrary epsilon. Qualify against that client's codec vectors. Never accept a player name, arguments, price, rule, index into a newly queried list or command from hidden metadata.
-3. Keep only canonical typed scalars and the bounded **server** row snapshot. Consume all tokens of a terminal (`close` or `wait`) frame *before* calling user logic. For `stay`, repeated clicks on the same visible button are intentional; duplicates cannot be distinguished from another click. Minimum 250 ms apart, current eligibility/permissions for effects checked by the rule every time. Never promise exactly-once purchases from `stay`. For terminal replies pin the identity through initial dispatch so synchronous `view.back`, `view.open`, session reads/writes work; then end **only that instance** if not replaced. Parked runs belong to the player (logic.md §5.2); a closed view cannot receive later session writes. A later wake cannot resurrect a consumed frame.
-4. An invalid reply has **no business effect**. If it is foreign/stale, drop it, no message to a different owner. For invalid values on a known current offer, give a short field error; for a terminal mode send a fresh editable frame, bounded by the limiter, because the client's screen may already have closed. Never echo the input. For `wait`, arrange a bounded response even when no rule opens a successor or a rule fails/parks: if that response still owns the foreground, send a small dismissible completion/error notice. Do not rely on `closeDialog` dismissing `WaitingForResponseScreen`.
+2. Reject a missing, extra or mistyped field. Empty inputs accept only an absent/empty compound. Text: bound raw bytes and UTF-16 length before normalization (`max_length` in UTF-16 units); reject malformed surrogates, C0/C1 except LF in multiline, section-sign formatting, too many logical lines or failed pattern. Apply the declared trim before the pattern. Boolean: exact byte 0/1. Option: exact string id among **this viewer's offered options**. Number: exact finite float, in authored bounds; when stepped, accept only canonical float results of the adapter's actual slider quantizer, not an arbitrary epsilon or presumed endpoint clamp. Qualify against that client's codec vectors. Never accept a player name, arguments, price, rule, index into a newly queried list or command from hidden metadata.
+3. Keep only canonical typed scalars and the bounded **server** row snapshot. Consume all tokens of a terminal (`close` or `wait`) frame *before* calling user logic. For `stay`, repeated clicks on the same visible button are intentional; duplicates cannot be distinguished from another click. Minimum 250 ms apart, current eligibility/permissions for effects checked by the rule every time. Never promise exactly-once purchases from `stay`. Pin the terminal instance through initial dispatch for `view.back`, `view.open` and session access. Then end **only that instance**, unless replaced or explicitly held by a prompt (§7.3). A hold assumes terminal-cleanup responsibility without rearming the offer. An ordinary parked run belongs to the player (logic.md §5.2); it cannot write to a closed view.
+4. An invalid reply has **no business effect**. Drop foreign/stale replies. On a current offer return a short field error, never its value. Send a fresh editable frame for terminal modes **and** for an Escape-bound `stay` control: the same reply may have closed the screen. Rate-limit recovery. On valid `stay` for that ambiguous control, re-present only if still the foreground; don't infer whether Escape or the button was pressed. An invalid `wait`'s retry frame **is** the response. For a valid `wait` without a successor or hold, send a dismissible completion/error notice if its response still owns the foreground, even if the run failed or parked. Do not rely on `closeDialog` dismissing `WaitingForResponseScreen`.
 
 Delivery is all-or-nothing for authority: build frame and table off to the side, send on owner, publish only on success before accepting replies; on failure invalidate and close the owned instance. On replace/close/quit/disable retire authority and timeouts. One non-renewable instance deadline (default 10 minutes, configurable); re-send and `stay` never extend it. On expiry fire `expired` only if still current. No success/failure flow on a disconnected entity. A close solely in the client (e.g. clipboard button + close) may stay *recorded* until observed replacement/expiry. No security decision uses `in_view` as proof of display.
 
@@ -154,6 +164,8 @@ Default `rerender: off` (including YAML `false` for unquoted `off`); still colle
 Normal navigation uses the foreground transition in views.md §20, not the native client's previous-screen stack. GUI → dialog → `view.back` **reopens** the GUI binding and session values in a new instance; it does not restore custody items from history. Closing is closing, not Back. A return button runs `view.back`; no `return_to_gui:` format knob. HUD/predicate viewers remain independent.
 
 `prompt: {method: dialog, text: …, var: …}` is different: the calling run must resume on the **same instance**. The described `InputMethod` temporarily holds the foreground (`closesWindow: true`, deliberate even on a client that appears to overlay the container); reuse the prompt hide/release/restore protocol. Render an ephemeral one-text control and submit/cancel controls through the same bounded port and validator. No content file, shadow entry, history entry or second unchecked callback. Answer/cancel/timeout/quit/replacement settle the existing `Reply` once. Release items before hiding; restore only the original still-held record, never overwrite a later open. A held dialog has no live tokens; restoration sends a fresh frame, not unsent draft text. If unavailable, `MTR-0084` before hiding anything.
+
+A hold created by a **terminal** submit instead retains its consumed instance only for answer storage and the initial resumed continuation; then end it, with no redisplay, unless that continuation replaced it or acquired another hold. A `wait` prompt itself answers the wait. Retirement is discard-only: invalidate the hold, release bookkeeping once, and do **not** call the normal reply, dismissal, restore or user-flow callbacks from the retirement thread. Row P cannot simply call today's `PromptService.settle` there.
 
 ## 8. Why these are primitives
 
@@ -206,7 +218,7 @@ Presets are **references**, not templates the studio pastes. Use the `preset` co
 
 ### 12.2 T28: proposed corpus program
 
-The existing fixture is an intentionally failing sketch (`dialogOpen`, button `do:`). Replace it **in the implementation row**, not in this docs PR. This pack's policy is a survival server with spectator as its waiting mode (use spectator as the server's initial mode for fail-closed admission). A silent dismissal is not acceptance. Spectating is not immobilization or an access-control boundary for unrelated plugin commands; a network with a private lobby would gate admission to the play server instead.
+The existing fixture is an intentionally failing sketch (`dialogOpen`, button `do:`). Replace it **in the implementation row**, not in this docs PR. This survival fixture requires the server to put **every** join, including a returning survival player, in spectator before the rule runs (`gamemode=spectator`, `force-gamemode=true`; prove the effective mode in S). Show that prerequisite in the preset review; never edit server properties for the author. Admission grants play rather than trying to revoke play with a best-effort command. Spectating does not disable unrelated plugin commands; a network with a private lobby would gate entry to the play server instead.
 
 ```ts
 const p = m.pack("bench");
@@ -223,7 +235,6 @@ const rules = p.dialogs.create("rules", {
   body: [{ type: "text", text: "Be kind. No cheating." }],
 });
 const play = m.actions.runCommand({ as: "console", command: "minecraft:gamemode survival ${player.name}" });
-const watch = m.actions.runCommand({ as: "console", command: "minecraft:gamemode spectator ${player.name}" });
 const leave = m.actions.runCommand({ as: "console", command: "minecraft:kick ${player.name} Rules not accepted" });
 rules.rules.add(m.triggers.dialogSubmit({ button: "accept" }), () => ({
   do: [m.steps.require([m.actions.setVar({ var: accepted, value: m.expr`true` }), play],
@@ -234,12 +245,14 @@ const joins = p.rules.create("rules_gate", { description: "Admission to the surv
 joins.rules.add(m.triggers.playerJoin(), () => ({
   do: [m.steps.if(m.expr`vars.player.bench.rules_accepted`, {
     then: [play],
-    else: [m.steps.require([watch, m.actions.viewOpen({ view: rules })], { else: [leave] })],
+    else: [m.steps.require([m.actions.viewOpen({ view: rules })], { else: [leave] })],
   })],
 }));
 ```
 
-The state transition is false → spectator + present; only the validated positive control writes true and enables play. Negative/Escape kicks, quit does not write, and a subsequent join reads the flag, not `player.first_join` (which would strand the player who left the first time). Server commands interpolate the server's player name, never form text. The generated view reference widens when the facet appears. The only new SDK data are the content description and the trigger's host/filter/roots. Stage creates/field edits and three `addRule` operations; sandbox cannot apply. Pass means the actual corpus type-checks, stages, seals and replays on the real server's dry-run; separate QA tests the player-visible result. It **does not pass on main today**.
+An unaccepted player is **already** spectating; only a validated positive control records acceptance. A missing form, failed kick, refused survival command or silent dismissal cannot grant play. Negative/Escape requests a kick, quit writes nothing, and a returning player reads the flag, not `player.first_join`. `RunCommandAction` reports dispatch, not the resulting game mode: assert the *actual* mode in QA. Commands interpolate the server's player name, never form text. `p.rules.create` currently also seeds the standard welcome message; it remains a greeting on joins, not admission logic. Do not count it as a fourth staged `addRule`.
+
+The generated view reference widens with the facet. Stage three creates, their fields and three `addRule` edits; sandbox cannot apply. Row K passes only when the actual corpus type-checks, stages, seals and replays on the real server's dry-run. Both the **logic editor** and the **transaction behavior validator** must discover the dialog host from the registered type: accepting a create but skipping its logic is a false pass. Negative control: the SDK rejects `player.join` on this dialog; injecting it below the SDK must produce the compiler's wrong-host diagnostic rather than a clean dry-run. Runtime admission is a separate exit. T28 **does not pass on main today**.
 
 ## 13. Build and evidence
 
@@ -273,14 +286,14 @@ Floor fallback belongs to a **1.21.4 harness IT**, not the 26.x visual runner. C
 |---|---|---|
 | G | — | **Built** (#479): `OpenSpecGate` + parity test, not a second opener project. V0–V5 built. |
 | C | — | Correct descriptor; isolate adapter load; floor boot, supported/minimum API linkage tests, missing-member refusal. |
-| M1 | — | Generic tagged-object schema/describe/generator with a synthetic second family; no hand-authored SDK. |
+| M1 | — | Generic tagged-object and scalar-map union descriptions/generator with a synthetic second family; no hand-authored SDK. |
 | M2 | M1 | Register dialog host/type, confirmation + text body, reserved trigger becomes live schema, gate/fallback compiler, positive/negative rules, minimal scaffold/round-trip and dry-run. |
-| K | M2 | **First T28 pass**: substitute §12.2 in corpus, expected ops and replay; pass on a non-rendering host. Keep runtime acceptance separate. No art, general studio or keyed runtime prerequisite. |
+| K | M2 | **First T28 pass**: substitute §12.2, expected ops, real logic edits and host-aware behavior validation on replay (including the wrong-host diagnostic); pass on a non-rendering host. No art, general studio or keyed runtime prerequisite. |
 | N | G | Shared foreground transition, read contributions and view stack wiring (views.md §20); port GUI, prove back/reentrancy/input release with two test kinds. |
 | A | M2 | Pure immutable frame/offer, bounded validation/rate/TTL/revision state machine; test with fake clock and replacement during hop. |
 | H | C, A | Modern host for confirmation/notice, bounded ingress and owner hand-off. Test method linkage on actual supported APIs, inline build and submit; no listener on floor. |
-| S | N, H, K | First **playable T28**: gated open, submit/close/wait/fallback lifecycle, reload, target/key/session adapters, `dialogs.rules-admission`, floor fallback. No free-text ingress yet. |
-| L | M1 | Shared literal display and privileged-command operand checks; audit existing commands/GUI effects, SDK/validation and regression goldens. No general-input release before L. |
+| L | M1 | Shared literal display and privileged-command operand checks; audit existing commands/GUI effects, SDK/validation and regression goldens. Args and stored strings reach effects even without a text widget. |
+| S | N, H, K, L | First **playable T28**: gated open, submit/close/wait/fallback lifecycle, reload, target/key/session adapters, `dialogs.rules-admission`, floor fallback. Test non-admission under refused commands as well as a real successful mode change. |
 | F1 | A, L, S | Four input codecs/fields, text + item bodies, all boundaries and #6 NPC form → typed rule. |
 | F2 | F1 | Remaining layouts, static actions, dynamic buttons/options, safe inline graph and gated list; extend host/goldens. |
 | R | H | Client + Folia qualification (§2), including Escape/No, re-send, wait recovery and actual container hand-off. Record builds/screenshots. |

@@ -305,7 +305,7 @@ also enforced by a test, so a change to the instructions takes effect only once 
 ### 3.8 As built: the generator (#337)
 
 **Next schema consumer (#6, proposed):** [dialogs.md](dialogs.md) §§4.3, 12.2 specify a generic nested
-discriminated-object description and the actual T28 target program. The existing view-facet union already widens
+discriminated-object description, a union-valued context map, and the actual T28 target program. The existing view-facet union already widens
 references; participating in it must not require a hand-written dialog action or SDK member. An older describe
 reply without the family yields a smaller surface, not a fabricated `dialogs` writer.
 
