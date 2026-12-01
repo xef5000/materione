@@ -4577,7 +4577,7 @@ interface ActionCatalog {
    */
   prompt(params: PromptActionParams): ActionStep<"prompt">;
   /**
-   * Runs a server command; %player% and ${...} are filled in.
+   * Runs a server command; %player% and ${...} are filled in. Fails when the server has no such command or it throws; success means it ran, not that it changed anything.
    * @since 2.0.0
    * @registeredBy materione
    * @category server

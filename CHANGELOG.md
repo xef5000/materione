@@ -612,6 +612,11 @@ releases may change file formats, settings and the public API.
 
 ### Fixed
 
+- **`run_command` fails when the command does not exist, for every sender (#507, logic.md section 17 decision 7).** The `console`
+  and `op` senders reported success whatever happened, so a `require` around a console command never took its `else`. The step
+  now fails when the server has no command by that name or the command throws, as `as: player` already did. Success still means
+  only that a command was found and ran: a vanilla command naming a player who is not online succeeds, because Bukkit does not
+  report what a command did.
 - **The editor no longer shows stale content after an approved code-mode transaction or its revert (#461, web.md section 6
   "Caches and refresh").** After the owner approved a transaction that changed an existing item, the Content tab thumbnail
   updated but the detail view still showed the old name, lore and material, and the Files tab the old file; a revert had the

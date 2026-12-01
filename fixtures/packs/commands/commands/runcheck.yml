@@ -1,0 +1,17 @@
+# run_command's outcome on a real server (#507). The vanilla command runs and changes nothing (no such player), and still
+# succeeds: Bukkit reports only that it found a command. The command the server does not have fails the step, so the
+# second require takes its else and stops the flow before "missing-ran".
+runcheck:
+  description: "Harness: run_command fails for a command the server does not have, and succeeds for one that changes nothing"
+  names: [runcheck]
+  do:
+    - require:
+        - run_command: "minecraft:gamemode survival NoSuchPlayerHere"
+      else:
+        - run_command: "say MATERIONE-COMMANDS-RUNCHECK vanilla-failed"
+    - run_command: "say MATERIONE-COMMANDS-RUNCHECK vanilla-ran"
+    - require:
+        - run_command: "materione-no-such-command"
+      else:
+        - run_command: "say MATERIONE-COMMANDS-RUNCHECK missing-failed"
+    - run_command: "say MATERIONE-COMMANDS-RUNCHECK missing-ran"
