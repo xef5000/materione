@@ -58,6 +58,11 @@ public final class TargetAddressingRunner {
         expect(rig, problems, "a message to an online player succeeds", "dprobe join Bob",
                 M + "MESSAGE-OK Bob to Alice");
 
+        // a zombie in daylight catches fire at random, and its first fire damage leaves it invulnerable for a moment: the
+        // hit below was then refused ("Target is invulnerable to the given damage type") and the zombie burned away. A
+        // fresh world starts at sunrise, so the scenario sets midnight, when a zombie cannot burn.
+        rig.command("time set midnight", "Set the time");
+
         // the bleed: a hit on a zombie puts the wither effect on the zombie that was struck (event.target)
         rig.command("execute at Alice run summon zombie ~ ~ ~ {NoAI:1b,Tags:[\"bleed\"]}", "Summoned");
         expect(rig, problems, "the struck zombie bleeds",
