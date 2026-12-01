@@ -364,11 +364,11 @@ not fit is refused at load; a dynamic frame that could not fit is refused before
 is never truncated. Only scalars are snapshotted: never a `Player`, a live item stack or a list from another region. Each front
 record keeps one frame, plus at most one being built.
 
-**Inserted text stays text.** A value from `input.*`, `entry.*`, `args` or a variable is inserted into displayed text as
-literal text. It is never parsed as MiniMessage, legacy colors, emoji or a PlaceholderAPI placeholder, while the author's own
-formatting around it is parsed as usual. This applies to every value whatever its origin, so data cannot gain formatting by
-passing through a variable. #511 builds this for every host, and decides there whether a value the server itself writes (a
-rank prefix in a variable) may keep its formatting.
+**Inserted text stays text.** A value a player may control (an `input.*`, an argument, a view's key, a `string` variable) is
+inserted into displayed text as literal text. It is never parsed as MiniMessage, legacy colors, emoji or a PlaceholderAPI
+placeholder, while the author's own formatting around it is parsed as usual. A `string` variable counts whatever wrote it, so
+data cannot gain formatting by passing through a variable. #511 built this for every host (logic.md §47): a value the server
+itself wrote, such as a rank prefix in a variable, keeps its formatting through `formatted(...)`.
 
 **Inserted text in console commands** is a separate, engine-wide question. A console or `op` command runs with every permission,
 so a player who controls part of it controls part of the command: a form answer `@a` inserted into `kick ${input.name}` kicks

@@ -1,5 +1,6 @@
 package dev.materione.platform.text;
 
+import dev.materione.api.logic.LiteralText;
 import dev.materione.core.runtime.RuntimeEffects;
 import dev.materione.core.runtime.RuntimeGlyphs;
 import java.util.ArrayDeque;
@@ -59,6 +60,11 @@ public final class MaterioneText {
 
     private static final Pattern COLON_PLACEHOLDER = Pattern.compile(":[^:\\s<>]+:");
 
+    /** What a part shown as written stands as while the text around it is parsed: its index between two noncharacters. */
+    private static final char TOKEN_OPEN = '\uFDD2';
+    private static final char TOKEN_CLOSE = '\uFDD3';
+    private static final Pattern TOKEN = Pattern.compile(TOKEN_OPEN + "(\\d+)" + TOKEN_CLOSE);
+
     private static final Set<String> MATERIONE_TAGS = Set.of("glyph", "g", "shift", "effect", "e");
 
     private MaterioneText() {}
@@ -68,15 +74,47 @@ public final class MaterioneText {
         return parse(text, GlyphText.glyphs(), GlyphText.effects(), GlyphText.Permissions.ALLOW_ALL);
     }
 
-    /** Parses against explicit registries (tests, previews, viewer-gated glyphs); either may be null. */
+    /**
+     * Parses against explicit registries (tests, previews, viewer-gated glyphs); either may be null.
+     *
+     * <p>A part of {@code text} marked with {@link LiteralText} (a value a player controls, logic.md section 47) is shown
+     * as written: it stands as a token while the rest is parsed, so no legacy code, tag or emoji in it is read, and is put
+     * back as plain text with the style around it.
+     */
     public static Component parse(
             String text, RuntimeGlyphs glyphs, RuntimeEffects effects, GlyphText.Permissions permissions) {
         if (text == null || text.isEmpty()) {
             return Component.empty();
         }
+        List<String> literals = new ArrayList<>();
+        String authored = LiteralText.marked(text) ? tokenized(text, literals) : text;
         Component parsed = MINI.deserialize(
-                legacyToMiniMessage(text), materioneTags(glyphs, effects, permissions));
-        return glyphs == null || glyphs.isEmpty() ? parsed : emoji(parsed, glyphs, permissions);
+                legacyToMiniMessage(authored), materioneTags(glyphs, effects, permissions));
+        Component styled = glyphs == null || glyphs.isEmpty() ? parsed : emoji(parsed, glyphs, permissions);
+        return literals.isEmpty() ? styled : restored(styled, literals);
+    }
+
+    /** {@code text} with each marked part replaced by its token, the parts collected in order. */
+    private static String tokenized(String text, List<String> literals) {
+        var out = new StringBuilder(text.length());
+        for (LiteralText.Part part : LiteralText.parts(text)) {
+            if (part.literal()) {
+                out.append(TOKEN_OPEN).append(literals.size()).append(TOKEN_CLOSE);
+                literals.add(part.text());
+            } else {
+                // a token character written in the text itself would be read as a token
+                out.append(part.text().replace(String.valueOf(TOKEN_OPEN), "").replace(String.valueOf(TOKEN_CLOSE), ""));
+            }
+        }
+        return out.toString();
+    }
+
+    /** {@code parsed} with each token replaced by its part as plain text, in the token's style. */
+    private static Component restored(Component parsed, List<String> literals) {
+        return parsed.replaceText(TextReplacementConfig.builder()
+                .match(TOKEN)
+                .replacement((match, builder) -> builder.content(literals.get(Integer.parseInt(match.group(1)))))
+                .build());
     }
 
     /**

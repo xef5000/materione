@@ -35,8 +35,8 @@ public final class CommandsRunner {
             if (log == null) {
                 problems.add("no server log");
             } else {
-                if (!log.contains("MATERIONE-OPEN-TREE declared=18 registered=18")) {
-                    problems.add("the COMMANDS event at boot did not register the eighteen declared names (fourteen, the three qty- commands of #470 and runcheck of #507) from the built "
+                if (!log.contains("MATERIONE-OPEN-TREE declared=19 registered=19")) {
+                    problems.add("the COMMANDS event at boot did not register the nineteen declared names (fourteen, the three qty- commands of #470, runcheck of #507 and echo of #511) from the built "
                             + "registries: " + firstLineWith(log, "MATERIONE-OPEN-TREE"));
                 }
                 // visible: permitted (the default) puts the permission in requires, so a player without it cannot even

@@ -27,4 +27,19 @@ public interface TemplateText {
     default CompletionStage<String> renderResumable(LogicContext context, ReadExecutor executor) {
         return executor.on(Threading.ANY, () -> render(context));
     }
+
+    /**
+     * Renders for displayed text (logic.md section 47): as {@link #render}, except that the value of each
+     * {@code ${...}} a player may control is marked with {@link LiteralText}, so the text pipeline shows it as written,
+     * and {@code %placeholders%} are applied around it, never inside it. A template that knows nothing of its values
+     * renders as {@link #render} does.
+     */
+    default String renderDisplay(LogicContext context) {
+        return render(context);
+    }
+
+    /** {@link #renderDisplay}, allowing registered reads to continue on their owners. */
+    default CompletionStage<String> renderDisplayResumable(LogicContext context, ReadExecutor executor) {
+        return renderResumable(context, executor);
+    }
 }

@@ -78,7 +78,9 @@ public final class ItemLayerCompiler {
      */
     public ItemLayerCompiler(LogicLookup lookup, Set<String> roots) {
         this.lookup = lookup;
-        this.expressions = EngineExpressions.with(lookup.functions());
+        // a layer's name and lore show a value a player controls as written (logic.md section 47)
+        this.expressions = EngineExpressions.with(lookup.functions())
+                .displaying(dev.materione.behavior.expr.PlayerText.displayed(lookup::variable));
         this.roots = Set.copyOf(roots);
     }
 

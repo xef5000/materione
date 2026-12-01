@@ -162,6 +162,26 @@ class CommandRunsTest {
     }
 
     @Test
+    void aStringArgumentInAMessageIsShownAsWrittenAndAuthoredOrFormattedTextStillFormats() {
+        declare("""
+                greet:
+                  names: [greet]
+                  args:
+                    - {name: name, type: string}
+                  do:
+                    - message: "Hi ${args.name}"
+                    - message: "<yellow>Hi ${player.name}"
+                    - message: "${formatted(args.name)}"
+                """);
+
+        runs.run(NamespacedId.of("shop", "greet"), "greet", f.player, List.of(Map.of("name", "<red>&cX :heart:")));
+
+        assertThat(diagnostics).isEmpty();
+        // logic.md section 47: the player's text is shown as written; the author's tags and formatted(...) are read
+        assertThat(f.messages).containsExactly("Hi <red>&cX :heart:", "Hi Probe", "X :heart:");
+    }
+
+    @Test
     void thePermissionIsCheckedFirstEvenBeforeTheArgumentsAreRead() {
         declare(PAY_YAML);
 

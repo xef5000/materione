@@ -762,7 +762,12 @@ only in `platform/` and above, so the pipeline does too.
 Callers that need item styling wrap the result with `ItemText.nonItalic` (vanilla renders names
 and lore italic by default). Lore keeps vanilla's dark purple as the default color. A surface
 that only takes a legacy string gets `MaterioneText.legacySection(component)`: `§x` hex runs,
-with a gradient degrading to one color per character. Text that players type themselves (chat,
+with a gradient degrading to one color per character.
+
+**A part shown as written.** A template rendered for display marks each value a player may control with `LiteralText`
+(logic.md §47). `parse` replaces each marked part with a token before the legacy bridge, parses the rest, runs the emoji pass,
+and puts each part back as plain text in the style around it, so no tag, `&` code, glyph marker or emoji in it is read.
+`parseData` does the same. Text that players type themselves (chat,
 signs, books, anvil renames) is not authored content: `GlyphText.resolveComponent` still
 resolves only glyph markers in it and never parses MiniMessage.
 

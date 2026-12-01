@@ -55,7 +55,9 @@ public record TitleProgram(GuiVisualPlan plan, List<Piece> pieces) {
                     if (lookup == null || unterminated(text.text())) {
                         throw new IllegalArgumentException("template expression is unavailable or not closed");
                     }
-                    template = EngineExpressions.with(lookup.functions()).template(text.text());
+                    template = EngineExpressions.with(lookup.functions())
+                            .displaying(dev.materione.behavior.expr.PlayerText.displayed(lookup::variable))
+                            .template(text.text());
                     var roots = new java.util.LinkedHashSet<String>();
                     Template.compile(text.text(), lookup.functions()).expressions()
                             .forEach(expression -> ExprRoots.collect(expression.tree(), roots));

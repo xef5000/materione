@@ -3697,6 +3697,30 @@
           "variadic": false
         },
         {
+          "description": "The text unchanged, with its colors and tags read when it is displayed. Displayed text shows a value a player may control (a string variable, an argument) as written; use this only for formatting the server itself wrote, such as a rank prefix",
+          "displayName": "Formatted",
+          "id": "formatted",
+          "maxArguments": 1,
+          "minArguments": 1,
+          "parameters": [
+            {
+              "advanced": false,
+              "description": "The formatted text",
+              "id": "text",
+              "label": "Text",
+              "order": 0,
+              "required": true,
+              "section": "general",
+              "type": "string",
+              "uiHint": "text"
+            }
+          ],
+          "registeredBy": "materione",
+          "returns": "string",
+          "sinceVersion": "2.1.0",
+          "variadic": false
+        },
+        {
           "description": "True for a number, or for text that reads as a finite number such as \" 12.5 \" or \"-3e2\". Booleans and null are not numbers.",
           "displayName": "Is number",
           "id": "is_number",

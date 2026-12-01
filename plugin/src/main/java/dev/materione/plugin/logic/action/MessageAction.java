@@ -64,13 +64,13 @@ public final class MessageAction implements ActionType<MessageAction.Params> {
 
     @Override
     public ActionOutcome execute(Params params, LogicContext context) {
-        return send(params.text().render(context), context);
+        return send(params.text().renderDisplay(context), context);
     }
 
     @Override
     public CompletionStage<ActionOutcome> executeResumable(
             Params params, LogicContext context, ReadExecutor executor) {
-        return params.text().renderResumable(context, executor)
+        return params.text().renderDisplayResumable(context, executor)
                 .thenCompose(text -> executor.on(threading(params), () -> send(text, context)));
     }
 
