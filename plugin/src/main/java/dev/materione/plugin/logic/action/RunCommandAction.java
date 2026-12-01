@@ -37,6 +37,9 @@ public final class RunCommandAction implements ActionType<RunCommandAction.Param
     /** Who runs the command. */
     public enum Sender { CONSOLE, PLAYER, OP }
 
+    /** The switch by which the author says they checked the text a player controls that the command inserts. */
+    public static final String TRUSTED_TEXT = "trusted_text";
+
     /** The parsed step. */
     public record Params(TemplateText command, Sender sender) {}
 
@@ -72,8 +75,14 @@ public final class RunCommandAction implements ActionType<RunCommandAction.Param
                         new ParameterSchema("command", ParameterType.STRING, true, null,
                                 "Command without the leading slash", null, null).acceptingExpression(),
                         new ParameterSchema("as", ParameterType.ENUM, false, "console", "Who runs it",
-                                List.of("console", "player", "op"), null)),
-                "2.0.0"), LogicCategory.SERVER, "command");
+                                List.of("console", "player", "op"), null),
+                        new ParameterSchema(TRUSTED_TEXT, ParameterType.BOOLEAN, false, "false",
+                                "The author checked what the command does with the text a player controls that it "
+                                        + "inserts (a string argument, a view's arguments, a string variable). A console "
+                                        + "or op command that inserts such text otherwise loads with a warning "
+                                        + "(MTR-0139); word(...) inserts a single safe word instead",
+                                null, null)),
+                "2.1.0"), LogicCategory.SERVER, "command");
     }
 
     @Override
@@ -90,7 +99,13 @@ public final class RunCommandAction implements ActionType<RunCommandAction.Param
     public Params parse(ParamReader params) {
         Sender sender = Sender.valueOf(params.choice("as", "console", List.of("console", "player", "op"))
                 .toUpperCase(java.util.Locale.ROOT));
-        return new Params(params.template("command"), sender);
+        TemplateText command = params.template("command");
+        // a console or op command runs with permissions the player lacks: the text a player controls in it is reported
+        // at load unless the author marked it checked (logic.md section 46)
+        if (sender != Sender.PLAYER && !params.bool(TRUSTED_TEXT, false)) {
+            params.privilegedText(command, sender == Sender.CONSOLE ? "the console command" : "the op command");
+        }
+        return new Params(command, sender);
     }
 
     @Override

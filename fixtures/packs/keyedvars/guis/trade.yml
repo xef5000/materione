@@ -44,7 +44,7 @@ trade:
   behavior:
     - on: gui.open
       do:
-        - run_command: "say MATERIONE-KEYEDVIEWS-OPEN ${player.name} key ${view.key}"
+        - run_command: {command: "say MATERIONE-KEYEDVIEWS-OPEN ${player.name} key ${view.key}", trusted_text: true}
     - on: gui.click
       layer: add
       do:

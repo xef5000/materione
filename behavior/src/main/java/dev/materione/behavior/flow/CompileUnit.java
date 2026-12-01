@@ -136,6 +136,31 @@ final class CompileUnit {
     }
 
     /**
+     * Checks the templates a step declared privileged ({@code ParamReader.privilegedText}, a console command): every
+     * inserted value a player controls is named in one {@code MTR-0139} warning at the step (logic.md section 46). The
+     * step still loads and runs.
+     */
+    void checkPrivilegedTexts(java.util.List<dev.materione.api.logic.StepDeclarations.PrivilegedText> texts, StepPath path) {
+        var sources = new PlayerText.Sources(context.arguments, context.lookup::variable);
+        for (var text : texts) {
+            if (text.source() == null || !text.source().contains("${")) {
+                continue;
+            }
+            var found = new LinkedHashSet<String>();
+            for (Expression expression : Template.compile(text.source(), context.lookup.functions()).expressions()) {
+                found.addAll(PlayerText.in(expression.tree(), sources));
+            }
+            if (!found.isEmpty()) {
+                problem(DiagnosticCodes.PLAYER_TEXT_IN_COMMAND, Severity.WARN, path,
+                        text.sink() + " inserts text a player controls: " + String.join(", ", found)
+                                + "; it runs with permissions the player does not have",
+                        "insert a single word with word(...), or set trusted_text: true on the step once you have "
+                                + "checked what the command does with any text");
+            }
+        }
+    }
+
+    /**
      * The roots each keyed variable's key reads, so a keyed read is checked for what its key needs (logic.md §38); none
      * in a view, whose binding key names the value (views.md §6.2).
      */

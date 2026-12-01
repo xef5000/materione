@@ -500,11 +500,12 @@ bus, once per layer, targeting `layers.<index>` so the editor opens that layer:
 | `MTR-0129` | warning | A due `each_player` timer could not fit in the bounded fan-out queue. The whole firing wave is refused, never partially admitted, and the diagnostic reports the number of waves and player runs refused (logic.md §44). Reduce simultaneous fast timers or the online-player count; the registered timer remains live and a later wave is admitted when capacity returns. |
 | `MTR-0130` | info | A view opened with no key resolved more than 16 keys of keyed variables in one render (views.md §5.3, §19, the placeholder `MTR-V02`). That viewer now re-renders on every write to the keyed variables it reads, not only on a write to a key it shows: never stale, more renders. Reported by the render, rate-limited per definition. Open the view with a key, or key fewer variables per viewer. |
 | `MTR-0131` | warning | A `view.open` bound a key to a view that reads no keyed variable (views.md §6.2, §19, the placeholder `MTR-V04`): the key names no value there. The view is opened bound all the same, so `view.key` and `view.refresh {key}` still see it. Reported when the step runs, once per view per reload. Remove the `key:`, or read the keyed state the key was meant for. |
+| `MTR-0139` | warning | A console or `op` command inserts text a player controls (logic.md §46, #508): a `string` argument, a view's arguments or key, a `string` variable, a dialog input. The command runs with permissions the player does not have, so the player controls part of it. Reported at load, at the step, naming each such value; the step still loads and runs. Insert a single word with `word(...)`, or set `trusted_text: true` on the step once you have checked what the command does with any text. |
 | `MTR-0055` | error | An actor asked an operation without the permission node it needs (`materione.gui.open`; for an authoring transaction, `materione.edit.<pack>`, reported once per refused operation). Nothing happens. |
 
-The dialog design reserves `MTR-0132`–`MTR-0139`; [dialogs.md](dialogs.md) §11 gives each one's severity, the field it
-points at, and how to recover. None is emitted until its implementation row lands. `MTR-0139` (a console command that inserts
-player-controlled text: a warning, with an opt-in) applies to every host and is built by #508.
+The dialog design reserves `MTR-0132`–`MTR-0138`; [dialogs.md](dialogs.md) §11 gives each one's severity, the field it
+points at, and how to recover. None is emitted until its implementation row lands. `MTR-0139`, which the same design named
+for player text in console commands, applies to every host and is defined above (#508).
 
 The pipeline's duplicate-id rule (plugin.md §4.2, #194) adds one code:
 

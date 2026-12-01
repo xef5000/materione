@@ -68,7 +68,7 @@ class DiagnosticCodesTest {
         // logic.md section 44;
         // MTR-0130 a render resolved more keys than are matched one by one, MTR-0131 a key bound to a view that reads
         // no keyed variable: views.md sections 6.2 and 10, rows V5)
-        assertThat(DiagnosticCodes.all()).hasSize(118);
+        assertThat(DiagnosticCodes.all()).hasSize(119);
         assertThat(DiagnosticCodes.VIEW_KEYS_OVERFLOW.code()).isEqualTo("MTR-0130");
         assertThat(DiagnosticCodes.VIEW_KEYS_OVERFLOW.defaultSeverity()).isEqualTo(Severity.INFO);
         assertThat(DiagnosticCodes.VIEW_KEY_UNREAD.code()).isEqualTo("MTR-0131");

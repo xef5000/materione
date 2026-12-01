@@ -36,20 +36,18 @@ public final class ParamReader {
     private final ExpressionCompiler compiler;
     private final CompileEnvironment environment;
     private final Set<String> expressionKeys = new java.util.LinkedHashSet<>();
-    private final Map<String, String> requiredRoots;
-    private final Map<String, String> requiredKeyRoots;
+    private final StepDeclarations declared;
 
     private ParamReader(Map<String, Object> params, ExpressionCompiler compiler, CompileEnvironment environment) {
-        this(params, compiler, environment, new java.util.LinkedHashMap<>(), new java.util.LinkedHashMap<>());
+        this(params, compiler, environment, new StepDeclarations());
     }
 
     private ParamReader(Map<String, Object> params, ExpressionCompiler compiler, CompileEnvironment environment,
-                        Map<String, String> requiredRoots, Map<String, String> requiredKeyRoots) {
+                        StepDeclarations declared) {
         this.params = params;
         this.compiler = compiler;
         this.environment = environment;
-        this.requiredRoots = requiredRoots;
-        this.requiredKeyRoots = requiredKeyRoots;
+        this.declared = declared;
     }
 
     /**
@@ -230,38 +228,34 @@ public final class ParamReader {
         return Collections.unmodifiableSet(expressionKeys);
     }
 
-    /**
-     * Declares that this step reads or writes something that exists only when the trigger provides the variable root
-     * {@code root} ({@code item} for an item-scoped variable, logic.md §38). The engine checks it against the
-     * trigger's roots when the step loads and reports {@code MTR-0060} when the trigger provides none, the check
-     * {@code ${root.x}} gets, for a reference that is not written as a template.
-     *
-     * @param reason what needs the root, for the message ("set_var writes item.rpg.level")
-     */
+    /** Declares a variable root this step needs at load ({@link StepDeclarations}, {@code MTR-0060}). */
     public void requireRoot(String root, String reason) {
-        requiredRoots.putIfAbsent(Objects.requireNonNull(root, "root"), reason == null ? "" : reason);
+        declared.requireRoot(root, reason);
     }
 
     /** The roots this step declared with {@link #requireRoot}, each with its reason, in declaration order. */
     public Map<String, String> requiredRoots() {
-        return Collections.unmodifiableMap(requiredRoots);
+        return declared.requiredRoots();
     }
 
-    /**
-     * Declares a root that the key of a keyed variable this step names reads ({@code args} for a key
-     * {@code ${args.trade}}, logic.md §38). It is checked like {@link #requireRoot}, except where the step runs in a view:
-     * a view opened with a key names every keyed value by that key, so there the key's own roots are not needed
-     * (views.md §6.2).
-     *
-     * @param reason what needs the root, for the message
-     */
+    /** Declares a root the key of a keyed variable this step names reads; not needed in a view ({@link StepDeclarations}). */
     public void requireKeyRoot(String root, String reason) {
-        requiredKeyRoots.putIfAbsent(Objects.requireNonNull(root, "root"), reason == null ? "" : reason);
+        declared.requireKeyRoot(root, reason);
     }
 
     /** The roots this step declared with {@link #requireKeyRoot}, each with its reason, in declaration order. */
     public Map<String, String> requiredKeyRoots() {
-        return Collections.unmodifiableMap(requiredKeyRoots);
+        return declared.requiredKeyRoots();
+    }
+
+    /** Declares a template whose inserted values reach a privileged sink, a console command ({@link StepDeclarations}). */
+    public void privilegedText(TemplateText template, String sink) {
+        declared.privilegedText(template, sink);
+    }
+
+    /** The templates this step declared with {@link #privilegedText}, in declaration order. */
+    public List<StepDeclarations.PrivilegedText> privilegedTexts() {
+        return declared.privilegedTexts();
     }
 
     // --- collections ------------------------------------------------------------
@@ -302,7 +296,7 @@ public final class ParamReader {
             throw missing(key);
         }
         if (params.get(key) instanceof Map<?, ?> map) {
-            return new ParamReader(stringKeys(map), compiler, environment, requiredRoots, requiredKeyRoots);
+            return new ParamReader(stringKeys(map), compiler, environment, declared);
         }
         throw new IllegalArgumentException(key + " must be a mapping");
     }
@@ -320,7 +314,7 @@ public final class ParamReader {
             if (!(entry instanceof Map<?, ?> map)) {
                 throw new IllegalArgumentException(key + " must contain mappings");
             }
-            result.add(new ParamReader(stringKeys(map), compiler, environment, requiredRoots, requiredKeyRoots));
+            result.add(new ParamReader(stringKeys(map), compiler, environment, declared));
         }
         return List.copyOf(result);
     }

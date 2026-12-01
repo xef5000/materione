@@ -1276,11 +1276,23 @@
               "section": "general",
               "type": "enum",
               "uiHint": "select"
+            },
+            {
+              "advanced": false,
+              "default": "false",
+              "description": "The author checked what the command does with the text a player controls that it inserts (a string argument, a view's arguments, a string variable). A console or op command that inserts such text otherwise loads with a warning (MTR-0139); word(...) inserts a single safe word instead",
+              "id": "trusted_text",
+              "label": "Trusted Text",
+              "order": 0,
+              "required": false,
+              "section": "general",
+              "type": "boolean",
+              "uiHint": "toggle"
             }
           ],
           "registeredBy": "materione",
           "shorthand": "command",
-          "sinceVersion": "2.0.0",
+          "sinceVersion": "2.1.0",
           "threading": "global"
         },
         {
@@ -4075,6 +4087,30 @@
           "registeredBy": "materione",
           "returns": "string",
           "sinceVersion": "2.0.0",
+          "variadic": false
+        },
+        {
+          "description": "The text when it is one word safe to insert into a command: 1 to 128 letters, digits and _ . : -, starting with a letter, a digit or _. Anything else (a space, a selector such as @a, a leading -) fails the step, so the command does not run",
+          "displayName": "Word",
+          "id": "word",
+          "maxArguments": 1,
+          "minArguments": 1,
+          "parameters": [
+            {
+              "advanced": false,
+              "description": "The text to check",
+              "id": "text",
+              "label": "Text",
+              "order": 0,
+              "required": true,
+              "section": "general",
+              "type": "string",
+              "uiHint": "text"
+            }
+          ],
+          "registeredBy": "materione",
+          "returns": "string",
+          "sinceVersion": "2.1.0",
           "variadic": false
         }
       ],

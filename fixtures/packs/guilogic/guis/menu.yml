@@ -46,6 +46,7 @@ menu:
       do:
         - run_command:
             command: "say MATERIONE-GUILOGIC-OPEN ${view.id} page=${view.args.page}"
+            trusted_text: true
             as: console
     - on: gui.click
       layer: ping

@@ -9,7 +9,7 @@ kvoffer:
     - {name: amount, type: number}
   do:
     - set_var: {var: keyed.offer, op: add, value: "${args.amount}"}
-    - run_command: "say MATERIONE-KEYEDVARS-OFFER ${player.name} trade ${args.trade} offer ${vars.keyed.keyedvars.offer}"
+    - run_command: {command: "say MATERIONE-KEYEDVARS-OFFER ${player.name} trade ${args.trade} offer ${vars.keyed.keyedvars.offer}", trusted_text: true}
     - message: "<green>CHECK trade ${args.trade} offer ${vars.keyed.keyedvars.offer}"
 kvshow:
   description: "Harness and QA: read a keyed offer"
@@ -19,9 +19,9 @@ kvshow:
   do:
     - if: {var: {var: keyed.ready, value: true}}
       then:
-        - run_command: "say MATERIONE-KEYEDVARS-SHOW ${player.name} trade ${args.trade} offer ${vars.keyed.keyedvars.offer} ready"
+        - run_command: {command: "say MATERIONE-KEYEDVARS-SHOW ${player.name} trade ${args.trade} offer ${vars.keyed.keyedvars.offer} ready", trusted_text: true}
       else:
-        - run_command: "say MATERIONE-KEYEDVARS-SHOW ${player.name} trade ${args.trade} offer ${vars.keyed.keyedvars.offer} waiting"
+        - run_command: {command: "say MATERIONE-KEYEDVARS-SHOW ${player.name} trade ${args.trade} offer ${vars.keyed.keyedvars.offer} waiting", trusted_text: true}
     - message: "<green>CHECK trade ${args.trade} offer ${vars.keyed.keyedvars.offer} ready ${vars.keyed.keyedvars.ready}"
 kvready:
   description: "Harness and QA: mark a keyed trade ready"
@@ -30,7 +30,7 @@ kvready:
     - {name: trade, type: string}
   do:
     - set_var: {var: "keyedvars:ready", value: true}
-    - run_command: "say MATERIONE-KEYEDVARS-READY ${player.name} trade ${args.trade}"
+    - run_command: {command: "say MATERIONE-KEYEDVARS-READY ${player.name} trade ${args.trade}", trusted_text: true}
 kvledger:
   description: "Harness and QA: add to a durable keyed total"
   names: [kvledger]
@@ -39,4 +39,4 @@ kvledger:
     - {name: amount, type: number}
   do:
     - set_var: {var: keyed.ledger, op: add, value: "${args.amount}"}
-    - run_command: "say MATERIONE-KEYEDVARS-LEDGER trade ${args.trade} ledger ${vars.keyed.keyedvars.ledger}"
+    - run_command: {command: "say MATERIONE-KEYEDVARS-LEDGER trade ${args.trade} ledger ${vars.keyed.keyedvars.ledger}", trusted_text: true}

@@ -6,5 +6,5 @@ arena:
     - id: kill_with_level
       on: entity.kill
       do:
-        - run_command: "say MATERIONE-ITEMVARS-KILL ${player.name} level=${vars.item.itemvars.level} title=${vars.item.itemvars.title}"
+        - run_command: {command: "say MATERIONE-ITEMVARS-KILL ${player.name} level=${vars.item.itemvars.level} title=${vars.item.itemvars.title}", trusted_text: true}
         - chat: "CHECK kill level=${vars.item.itemvars.level}"
