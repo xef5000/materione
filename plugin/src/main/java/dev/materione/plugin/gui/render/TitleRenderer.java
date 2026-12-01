@@ -1,6 +1,5 @@
 package dev.materione.plugin.gui.render;
 
-import dev.materione.api.logic.LiteralText;
 import dev.materione.api.gui.GuiContainer;
 import dev.materione.api.NamespacedId;
 import dev.materione.api.diagnostics.DiagnosticCodes;
@@ -44,18 +43,15 @@ public final class TitleRenderer {
             } else if (piece instanceof GuiVisualPlan.Text text) {
                 String value;
                 try {
-                    // a value a player controls is marked to be shown as written (logic.md section 47); the font
-                    // checks and measures what is shown, without the marks
-                    value = compiled.template() == null ? text.text() : compiled.template().renderDisplay(context);
-                    String shown = value == null ? null : LiteralText.strip(value);
-                    String problem = shown == null ? "template returned null"
-                            : GuiTextRules.problem(shown, text.font(), text.y(), false, container);
+                    value = compiled.template() == null ? text.text() : compiled.template().render(context);
+                    String problem = value == null ? "template returned null"
+                            : GuiTextRules.problem(value, text.font(), text.y(), false, container);
                     if (problem != null) {
                         throw new IllegalArgumentException(problem);
                     }
                     title.place(text.x(), text.y(), value, text.font(), text.argb());
                     coverage.computeIfAbsent(piece.layer(), ignored -> new HashSet<>())
-                            .addAll(GuiTextRules.slots(text.x(), text.y(), shown, text.font(), container));
+                            .addAll(GuiTextRules.slots(text.x(), text.y(), value, text.font(), container));
                 } catch (RuntimeException failure) {
                     reporter.problem(DiagnosticCodes.GUI_DYNAMIC_LAYER_FAILED, gui, piece.layer(),
                             "text could not be rendered: " + failure.getMessage());

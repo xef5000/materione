@@ -95,4 +95,28 @@ class TitleRendererTest {
         assertThat(rendered.hidden()).containsExactly("bad");
         assertThat(rendered.title()).doesNotContain("Hi");
     }
+    @Test
+    void aTitleTextRefusesAValueThatCouldFormatItSoAPlayerCannotInjectATag() {
+        // logic.md section 47: a title's text piece is drawn in a pixel font that takes no <, \, & or § (GuiTextRules),
+        // so a value holding one is refused and reported, never parsed; any other value is drawn as it is
+        var plan = new GuiVisualPlan("shop", List.of(new GuiVisualPlan.Text("who", 0, null, 8, 18,
+                "Hi ${view.args.who}", TitleSink.Font.DEFAULT, 0xFFFFFFFF)));
+        var program = TitleProgram.compile(RenderFixtures.GUI, plan, RenderFixtures.lookup()).program();
+        var renderer = new TitleRenderer(RenderReporter.SILENT);
+        var chest = GuiContainers.byId("chest_1").orElseThrow();
+
+        for (String who : List.of("<red>X", "&cX", "a\\b", "§cX")) {
+            assertThat(renderer.render(RenderFixtures.GUI, chest, program, viewer(who), 0).title()).as(who)
+                    .doesNotContain("Hi");
+        }
+        assertThat(renderer.render(RenderFixtures.GUI, chest, program, viewer("Alex"), 0).title()).contains("Hi Alex");
+    }
+
+    private static dev.materione.api.logic.LogicContext viewer(String who) {
+        var root = new java.util.LinkedHashMap<String, Object>();
+        root.put("player", java.util.Map.of("name", "Probe", "level", 1));
+        root.put("view", java.util.Map.of("args", java.util.Map.of("who", who)));
+        root.put("vars", new java.util.LinkedHashMap<String, Object>());
+        return new dev.materione.behavior.logic.MapLogicContext(root);
+    }
 }

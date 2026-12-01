@@ -5564,9 +5564,10 @@ into displayed text. It could still be read as formatting: a color, an `&` code,
 could spoof a prefix (`<red>[Admin]`), hide text or move it across the screen. #511 makes such a value show as written.
 
 1. **Where.** Every surface that parses an author's template for display: `message`, `broadcast`, `actionbar`, `title` and
-   its subtitle, `stack.edit`'s name and lore, a GUI slot's name and lore (list entries included), and a GUI title's text
-   pieces. Dialog bodies and labels (#6) use the same render. A prompt's question was already plain text
-   (`Component.text`), and `chat` says the player's own text, so neither changes.
+   its subtitle, `stack.edit`'s name and lore, and a GUI slot's name and lore (list entries included). Dialog bodies and
+   labels (#6) use the same render. Three surfaces needed nothing: a prompt's question is plain text (`Component.text`),
+   `chat` says the player's own text, and a GUI title's text piece is drawn in a pixel font that refuses `<`, `\`, `&` and
+   `§` (`GuiTextRules`), so a value holding one is reported and not drawn, never parsed (`TitleRendererTest` pins it).
 2. **What.** A `${...}` whose value a player may control: the classification of §46, item 2 (`PlayerText`), with two
    differences. Every argument counts whatever its declared type, because a typed value (a number, a choice, a player's
    name) holds no formatting, so showing it as written changes nothing; that keeps GUI layers free of argument plumbing. And
@@ -5578,8 +5579,8 @@ could spoof a prefix (`<red>[Admin]`), hide text or move it across the screen. #
 4. **The mechanism.** `TemplateText.renderDisplay` wraps such a value in two Unicode noncharacters (`LiteralText`,
    U+FDD0 and U+FDD1), which are first removed from the value, so a player cannot close or open a part. `MaterioneText.parse`
    replaces each marked part with a token, parses the rest (legacy bridge, MiniMessage, Materione's tags, emoji), and puts
-   each part back as plain text in the style around it. A GUI title's text piece is checked and measured without the marks
-   and placed with them. `render()` is unchanged: a command, an item id or a sound key renders as it always did.
+   each part back as plain text in the style around it. `render()` is unchanged: a command, an item id or a sound key
+   renders as it always did.
 5. **`formatted(text)`** returns its text unchanged and carries the API marker `KeepsFormatting`, which the classifier
    trusts for displayed text. It is the author's switch for formatting the server itself wrote into a string variable, such as
    a rank prefix: `${formatted(vars.player.ranks.prefix)}`. It changes nothing in a console command (§46).
@@ -5590,5 +5591,5 @@ could spoof a prefix (`<red>[Admin]`), hide text or move it across the screen. #
 
 Tests: `LiteralTextTest`, `DisplayTemplateTest` (what is marked, placeholders, `KeepsFormatting`, the resumable render),
 `MaterioneTextTest` (a marked part shown as written in its style, a forged mark, a token in the author's text, data text),
-`SlotRendererTest` (a GUI name and lore), `CommandRunsTest` (the exit case of #511 through the real compiler: a `string`
+`SlotRendererTest` (a GUI name and lore), `TitleRendererTest` (a title piece refuses a formatting character), `CommandRunsTest` (the exit case of #511 through the real compiler: a `string`
 argument `<red>&cX :heart:` shown as written, `<yellow>Hi ${player.name}` and `formatted(...)` still formatted).

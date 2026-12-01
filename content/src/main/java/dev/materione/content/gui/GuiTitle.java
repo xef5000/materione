@@ -99,15 +99,13 @@ public final class GuiTitle {
 
     /**
      * Appends one text run whose top-left is {@code (x, y)} in GUI pixels. The caller has
-     * checked the run's characters and row. A part marked with {@code LiteralText} (a value a
-     * player controls) keeps its marks, so the title shows it as written, and is measured without them.
+     * checked the run's characters and row.
      */
     public void place(int x, int y, String text, TitleSink.Font font, int argb) {
         moveTo(x);
         out.append("<font:").append(GuiFonts.text(namespace, font, y)).append("><#")
                 .append(hex(argb)).append('>').append(text).append("</font>");
-        String shown = dev.materione.api.logic.LiteralText.strip(text);
-        pen += font == TitleSink.Font.SMALLCAPS ? SmallcapsFont.measure(shown) : VanillaAscii.measure(shown);
+        pen += font == TitleSink.Font.SMALLCAPS ? SmallcapsFont.measure(text) : VanillaAscii.measure(text);
     }
 
     /**
