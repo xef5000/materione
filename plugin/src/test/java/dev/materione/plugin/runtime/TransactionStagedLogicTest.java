@@ -246,4 +246,68 @@ class TransactionStagedLogicTest {
 
         assertThat(findings(dryRun(server(), rule))).isEmpty();
     }
+    // --- player text in a console command (#508, logic.md section 46) ---------------------------------------
+
+    private static final String KICK = """
+            {"kind":"create","type":"commands","id":"kick","edits":[
+              {"field":["kick","names"],"value":["kick"]},
+              {"field":["kick","args"],"value":[
+                {"name":"who","type":"player"},{"name":"reason","type":"string"},{"name":"amount","type":"number"}]},
+              {"field":["kick","do"],"value":[{"run_command":"kick ${args.who} ${args.reason} ${args.amount}"}]}]}""";
+
+    /** The messages of the MTR-0139 warnings in a report or a warnings array. */
+    private static List<String> playerText(JsonArray diagnostics) {
+        List<String> out = new ArrayList<>();
+        for (JsonElement entry : diagnostics) {
+            JsonObject diagnostic = entry.getAsJsonObject();
+            if ("MTR-0139".equals(diagnostic.get("code").getAsString())) {
+                out.add(diagnostic.get("message").getAsString());
+            }
+        }
+        return out;
+    }
+
+    @Test
+    void theDryRunJudgesACommandsConsoleStepByTheArgumentsTheDocumentDeclares() throws IOException {
+        JsonObject report = dryRun(server(), KICK);
+
+        assertThat(playerText(report.getAsJsonArray("diagnostics"))).singleElement().satisfies(message ->
+                assertThat(message).contains("args.reason (a string argument)")
+                        .doesNotContain("args.who").doesNotContain("args.amount"));
+        assertThat(report.get("accepted").getAsBoolean()).as("a warning does not refuse the list").isTrue();
+    }
+
+    @Test
+    void theDryRunReadsAGuisOpenArgumentsForItsViewArguments() throws IOException {
+        JsonObject report = dryRun(server(), """
+                {"kind":"create","type":"guis","id":"menu","edits":[
+                  {"field":["menu","open"],"value":{"commands":["menu"],"args":[
+                    {"name":"page","type":"int","default":"1"},{"name":"who","type":"string","optional":true}]}},
+                  {"field":["menu","behavior"],"value":[{"on":"gui.open","do":[
+                    {"run_command":"say ${view.args.page} ${view.args.who}"}]}]}]}""");
+
+        assertThat(playerText(report.getAsJsonArray("diagnostics"))).singleElement().satisfies(message ->
+                assertThat(message).contains("view.args.who (a string argument)").doesNotContain("view.args.page"));
+    }
+
+    @Test
+    void theEditorsLogicTabJudgesASavedCommandByItsOwnArguments() throws IOException {
+        RpcDispatcher dispatcher = server();
+        JsonObject apply = JsonParser.parseString(
+                "{\"pack\":\"" + PACK + "\",\"dryRun\":false,\"operations\":[" + KICK + "]}").getAsJsonObject();
+        assertThat(call(dispatcher, "authoring.transaction", apply).get("applied").getAsBoolean()).isTrue();
+        JsonObject get = new JsonObject();
+        get.addProperty("pack", PACK);
+        get.addProperty("path", "commands/kick.yml");
+        int rev = call(dispatcher, "logic.get", get).get("rev").getAsInt();
+
+        JsonObject edit = get.deepCopy();
+        edit.addProperty("rev", rev);
+        edit.add("edits", new JsonArray());
+        JsonObject view = call(dispatcher, "logic.edit", edit);
+
+        assertThat(playerText(view.getAsJsonArray("warnings"))).singleElement().satisfies(message ->
+                assertThat(message).contains("args.reason (a string argument)")
+                        .doesNotContain("args.who").doesNotContain("args.amount"));
+    }
 }
