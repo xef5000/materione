@@ -502,8 +502,9 @@ bus, once per layer, targeting `layers.<index>` so the editor opens that layer:
 | `MTR-0131` | warning | A `view.open` bound a key to a view that reads no keyed variable (views.md §6.2, §19, the placeholder `MTR-V04`): the key names no value there. The view is opened bound all the same, so `view.key` and `view.refresh {key}` still see it. Reported when the step runs, once per view per reload. Remove the `key:`, or read the keyed state the key was meant for. |
 | `MTR-0055` | error | An actor asked an operation without the permission node it needs (`materione.gui.open`; for an authoring transaction, `materione.edit.<pack>`, reported once per refused operation). Nothing happens. |
 
-The dialog design reserves `MTR-0132`–`MTR-0139`; [dialogs.md](dialogs.md) §11 is the severity,
-field target, recovery and rate-limit contract. These are **not emitted** until their implementation rows land.
+The dialog design reserves `MTR-0132`–`MTR-0139`; [dialogs.md](dialogs.md) §11 gives each one's severity, the field it
+points at, and how to recover. None is emitted until its implementation row lands. `MTR-0139` (a console command that inserts
+player-controlled text: a warning, with an opt-in) applies to every host and is built by #508.
 
 The pipeline's duplicate-id rule (plugin.md §4.2, #194) adds one code:
 

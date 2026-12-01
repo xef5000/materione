@@ -556,7 +556,7 @@ document of three lines (logic.md §40); the program type-checks, stages and rep
 
 ### T28 Rules on first join — Fail (VIEW)
 
-The failing fixture still names the non-existent `p.dialogs` and `dialogOpen`. The proposed replacement program is in [dialogs.md](dialogs.md) section 12.2: a declared player variable, an ordinary join rule, `viewOpen` and two host-local `dialogSubmit` rules. Do not mark the task passing until the generated SDK, staged operations and server dry-run agree (row K); player-visible admission is a separate acceptance test.
+The failing fixture still names the non-existent `p.dialogs` and `dialogOpen`. The proposed replacement program is in [dialogs.md](dialogs.md) section 12.2: a declared player variable, a join rule that puts a player who has not accepted into spectator and opens the dialog with `viewOpen`, and two host-local `dialogSubmit` rules (Accept returns the player to survival, Leave kicks). It needs no server configuration. Do not mark the task passing until the generated SDK, staged operations and server dry-run agree (row K); player-visible admission is a separate acceptance test.
 
 ### T29 Forge — Pass
 

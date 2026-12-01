@@ -371,9 +371,10 @@ The `durability` mechanic's counters stay where they are; folding it onto the it
 registry, gate, dirty scheduler and reads index. V0–V5 include generic view verbs, declared session state, subject stack,
 `target:` and `key:` ([views.md](views.md) §§16–19). A view's binding is not storage: two viewers share keyed state, not a session.
 
-**Proposed, not built:** [dialogs.md](dialogs.md) §8 audits the native modal, described widget families, local submit trigger
-and input method against U1–U5. A displayed offer is viewer-local routing evidence, never authority over world state.
-The first second-kind build supplies foreground transitions and compile-time read contributions for *all* kinds (views.md §20).
+**Proposed, not built:** [dialogs.md](dialogs.md) §8 audits the native dialog, its described widget families, its local
+submit trigger and its input method against U1–U5. What a dialog offered a player decides only which of its own buttons a reply
+can press; it grants no authority over world state. Building the second opened kind gives *every* kind the rules for replacing or
+holding the view in front, and read contributions to the one index (views.md §20).
 Rules-on-join, report forms, confirmations and wizards are pack compositions; the preset declaration is not a new mechanic.
 
 ### 5.4 Commands as content

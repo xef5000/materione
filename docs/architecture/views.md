@@ -117,7 +117,7 @@ D-13, owner answer Q5).
 | `viewerRule` | §2 | `opened` | `opened`, at most one per player | `predicate` |
 | `reads(definition)` | Compile-time read set (§5.2) | templates, `visible_if`, item and list sources, dynamic titles | templates, `visible_if`, item and list sources, at open | layer templates, `visible_if`, `worlds`, `permission` |
 | `render(...)` | Pure: definition, binding, viewer, viewer-local state, the logic context → a frame | slot appearances, title, hidden layers (logic.md §24 decision 13) | `RenderedDialog` (dialogs.md §7.1) | one string per channel (hud.md §8.2) |
-| `deliver(...)` | Owner thread: diff with the last frame, send only what changed | `RenderDiff` (logic.md §24 decision 13) | re-send the dialog, new token (§4.3) | channel writers (hud.md §8.2) |
+| `deliver(...)` | Owner thread: diff with the last frame, send only what changed | `RenderDiff` (logic.md §24 decision 13) | re-send the dialog with new reply keys (§4.3) | channel writers (hud.md §8.2) |
 | `rerenderDefault` | §5.5 | `on_change` (owner, Q1) | `off` | always `on_change` |
 | `minInterval` | Fewest ticks between two automatic renders of one viewer | 1 | 20 | 1 (2 for server-driven animation, hud.md §5.6) |
 | Viewer record | The generic `ViewerRecord` with the kind's payload | per window (`GuiViewerState`) | per shown dialog (`DialogViewerState`) | `HudViewerState`: **one per online player**, from join to quit, attached to zero or more visible HUDs, composing them into one output per channel (§5.3, hud.md §8.2) |
@@ -166,7 +166,7 @@ view has its own, and the shared part is keyed state (§6.2).
 
 | Rule | Attach | Detach | Kinds |
 |---|---|---|---|
-| `opened` | `view.open` admits the player through the kind's opener and the shared `OpenGate` (dialogs.md §7.1) | close, replace, quit, removal, expiry | GUI; dialog (one live dialog per player: a new one replaces it, dialogs.md §6.2) |
+| `opened` | `view.open` admits the player through the kind's opener and the shared `OpenGate` (dialogs.md §7.1) | close, replace, quit, removal, expiry | GUI; dialog (one live dialog per player: a new one replaces it, dialogs.md §3; a dialog over a GUI holds the GUI, §20.2) |
 | `predicate` | the visibility condition becomes true, re-evaluated on the events and writes of hud.md §6.2. Every online player is a **candidate** (the kind's per-player record exists from join), so a write to a visibility read reaches a player who sees no HUD yet (§5.3) | the condition becomes false (the record stays, attached to nothing), quit | HUD |
 | `spatial` | reserved: a player comes into range of a placement | out of range, quit | map canvas (#453) |
 
@@ -284,18 +284,18 @@ polls. What changes:
 A dialog is a native modal screen; the client offers no update packet, so **re-sending is the only re-render, and it resets
 what the player typed** (26.1.2 bytecode trace, dialogs.md §2; no promise about every future client). The kind therefore differs on purpose:
 
-- **One live dialog per player** (dialogs.md §6.2). The viewer-set rule is `opened` with that cap; a second open replaces the
-  first.
+- **One live dialog per player** (dialogs.md §3). The viewer-set rule is `opened` with that cap; a second open replaces the
+  first. A dialog opened over a GUI does not replace the GUI: it holds it (§20.2).
 - **Rerender default `off`.** A dialog renders at open and on an explicit `view.refresh` that selects it by `view:` or as the
   run's own viewer. A `var:`-selected refresh and an automatic change do not re-send it unless the document says
   `rerender: on_change`. Rationale: an explicit selection is the author asking for a re-send; a state change is not.
 - **A re-render is a re-open under the same binding.** The renderer re-reads state, the opener's gates are **not** run again
-  (the viewer was admitted), a **new token** is issued and the old one consumed (dialogs.md §6.2 single use), the list and
-  option snapshots are retaken, and **no `dialog.close` fires** (it is the same view, not a replacement). A submission carrying
-  the old token after the re-send is refused like any stale token (`MTR-0136`).
+  (the viewer was admitted), **new reply keys** are issued, one per offered button, and the old ones retired (dialogs.md §6.1, §6.2), the list and
+  option snapshots are retaken, and **no `dialog.close` fires** (it is the same view, not a replacement). A reply carrying
+  an old key after the re-send is refused like any stale key (`MTR-0136`).
 - **No resend when nothing changed (owner, Q7).** On an automatic wake the renderer builds the new `RenderedDialog` and the new
   submission snapshot (button table, offered option ids, source entries) and compares both with the session's. When **both are
-  unchanged**, nothing is sent and the **current token is kept**; only a difference in either re-sends. An explicit selection by
+  unchanged**, nothing is sent and the **current keys are kept**; only a difference in either re-sends. An explicit selection by
   `view.refresh` re-sends regardless (the author asked).
 - **`minInterval` 20 ticks.** An `on_change` dialog over a hot variable re-sends at most once a second. The floor **limits how
   often a form resets; it does not protect an unfinished form**: a change that lands while the player is mid-way still wipes
@@ -685,7 +685,9 @@ resolves to nothing).
 
 ### 12.1 Dialogs (#6)
 
-[dialogs.md](dialogs.md) sections 3 and 5-8 are the consumer contract. Section 20 below is the work that belongs to all kinds rather than to that adapter. The #451 reconciliation checklist is retired.
+[dialogs.md](dialogs.md) is the dialog kind's design; its §3 and §§5–8 are what the kind offers the rest of the system. Section 20
+below is the part that belongs to every kind, not to dialogs alone. The checklist that reconciled #451 with this document is
+retired: #505 replaced the design it reconciled.
 
 ### 12.2 `hud.md` (#452)
 
@@ -758,7 +760,7 @@ question; §6.4 records the requirement §14.2's adapters inherit without choosi
 | D-1 | Reads are extracted at compile time; author-declared reads and render recording are rejected as the primary mechanism | §5.2 |
 | D-2 | Viewer-local state is render state and navigation only; anything else is state | §3.3 |
 | D-3 | Dialogs default to `rerender: off`; an explicit selection re-sends, a state change does not unless opted in | §4.3 |
-| D-4 | A dialog re-render keeps the binding, re-runs no gate, issues a new token and fires no `dialog.close` | §4.3 |
+| D-4 | A dialog re-render keeps the binding, re-runs no gate, issues new reply keys and fires no `dialog.close` | §4.3 |
 | D-5 | Views converge at each viewer's next eligible render, with no one-tick visibility promise; decisions read state, never frames; exactly-once effects are #334's | §5.4, §6.3 |
 | D-6 | No new registry: a view facet on the content type's self-description | §9 |
 | D-7 | A common `view.*` context subtree beside each kind's root | §3.7 |
@@ -1114,22 +1116,99 @@ key). QA catalog: `keyedvars.bound-window` (`qa/catalog/keyedvars.mjs`; one real
 | #335: "T02's shared window renders for both players" | Done for the two-viewer window: `PaperKeyedViewsIT` (two players, one key, writes from both windows, a command and the console). T20 and T28 wait for the HUD (#7) and dialog (#6) kinds. |
 | Benchmark T02 | Pass: the corpus program type-checks, stages its operations, and the real server's dry run accepts them with no diagnostic (agent-benchmark.md, T02). |
 
-## 20. The second opened kind (#6): proposed shared contract, not yet built
+## 20. A second opened kind (#6): the shared contract, proposed, not built
 
-The SPI works for a second kind **once a verb reaches it**. Getting the right record on screen and into history is a different problem. These are the deltas from `3b6ed83e`, not instructions to reimplement V0–V5:
+Rows V0 to V5 built a view-kind SPI, but only the GUI uses it, and parts of the code still assume the GUI is the only kind that
+takes the player's screen. The dialog (#6) is the first kind to change that. This section is what every kind gets from that work;
+the dialog's own parts are in [dialogs.md](dialogs.md). It describes changes from `main` at `3b6ed83e`; it does not re-specify V0
+to V5.
 
-| Code on main | Consequence for the build |
+### 20.1 What the code assumes today, and what changes
+
+| Today | Change |
 |---|---|
-| `ViewKind` has `render`, `renderAutomatic` and `evaluate`; no separate `deliver` or `reads` member. `ViewScheduler` understands `UNCHANGED`. `PipelineService.buildShadow` collects only `GuiReads.of(...)` for the index. | Don't add parallel scheduler, observer or live `kind.reads(id)`. Register **shadow contributors** at assembly: each produces compiled definitions, read sets (including nonreactive definitions for `readsKeyed`) and a reactive subset for **one** `ReadsIndex`. Diagnose all definitions once; only reactive ones match writes/`var:`. Share `ReadsCollector`, including source metadata. |
-| `GuiStack` owns the kind directory and scheduler; `ViewRegistry.begin` replaces **by kind**; `GuiOpener.replace` is what actually pushes history, fires close and releases inputs. `BackViewAction` pops a snapshot and opens by its kind. Having a cross-kind stack does not put a GUI on it when a dialog opens. | Compose the view services once **above** the GUI stack. Each kind receives those services, not another `GuiStack`. Move foreground replacement into a common owner-thread coordinator. The registry remains multi-kind; it is not a map of “the modal”, and predicate candidates must survive a modal transition. |
-| `CloseReason` has `PLAYER`, `ACTION`, `REPLACED`, `QUIT`, silent `REMOVED`. `ViewRegistry.end` currently clears history on non-replacement **only if** no kind remains. `ViewerRecord.end` drops its session values. | Add `EXPIRED` for an instance deadline, not keyed-state TTL. Track history by the foreground navigation chain, independent of predicate records. Snapshot *before* end. Do not synthesize `escape`, copy a live stack's contents, or restore input credentials from a snapshot. |
-| `OpenResult.ok()` means `OPENED`; `OpenRequest.back` is a real gated open. Mid-click `BukkitWindowHost` delivery can still be queued when `GuiOpener` returns success. | Distinguish queued, presented, refused, and handled instead. Bridge deferred delivery to a single owner-thread completion; a requesting step parks without blocking. Never fabricate `OPENED(null)`. An alternative succeeds only if its flow succeeds. Back reserves its destination and commits the pop on **presentation**, retaining it on refusal only if the same navigation epoch still owns it. |
+| **One kind feeds the reads index.** `ViewKind` has `render`, `renderAutomatic` and `evaluate`, with no separate `deliver` or `reads` member, and `ViewScheduler` already understands `UNCHANGED`. But `PipelineService.buildShadow` builds the index from `GuiReads.of(...)` alone. | Each content type that is a view kind registers a **shadow contributor** at assembly. A contributor produces its compiled definitions, their read sets (including definitions that are not reactive, which `readsKeyed` still needs) and the reactive subset. All of them feed **one** `ReadsIndex`, built with the shared `ReadsCollector` and its source metadata. Every definition's reads are diagnosed once; only reactive definitions match writes and `var:`. No second scheduler, observer, or live `kind.reads(id)` call is added. |
+| **The GUI owns the view services.** `GuiStack` creates the kind directory (`ViewKinds`) and the `ViewScheduler`. | The view services are composed once, **above** the GUI stack, and every kind receives them; a kind never builds another `GuiStack`. |
+| **Replacement happens inside the GUI opener.** `ViewRegistry.begin` replaces the player's record *of the same kind*. `GuiOpener.replace` is what pushes history, fires close rules and releases inputs. `BackViewAction` pops a snapshot and opens it by its kind. Opening a dialog today would therefore do nothing at all to a GUI that is shown. | One **front-view coordinator** per player, on the player's thread, decides what an open does to the views already shown: replace or hold (§20.2). The registry stays keyed by kind: it is not a map of "the modal", and predicate kinds (HUD candidates) are untouched by any of this. |
+| **Ends and history.** `CloseReason` has `PLAYER`, `ACTION`, `REPLACED`, `QUIT` and the silent `REMOVED`. `ViewRegistry.end` clears the history on an end other than replacement only when the player has no record of any kind left. `ViewerRecord.end` drops the session values. | Add `EXPIRED`, for an instance deadline (not for keyed-state TTL). History follows the chain of front views, independent of predicate records. Snapshots are taken *before* a record ends. No `escape` reason is invented, a live item stack's contents are never copied into a snapshot, and no reply key is restored from one. |
+| **"Opened" can mean "queued".** `OpenResult.ok()` means `OPENED`, and `OpenRequest.back` is a real gated open. But during a click, `BukkitWindowHost` may still queue the delivery after `GuiOpener` has returned success. | Results distinguish **queued**, **presented**, **refused** and **handled** (by a fallback). Deferred delivery completes once, on the player's thread; the step that asked parks without blocking. `OPENED` is never reported for something not presented. A fallback succeeds only if its flow does. Back reserves its destination and commits the pop only when the destination is **presented**; on refusal it keeps the entry, if the same navigation epoch still owns it. |
 
-**Presentation policy:** a kind internally declares whether it occupies the player's foreground screen; container and dialog do, predicate HUDs do not. This is a kind property, not an author option to force incompatible screens to coexist. A spatial kind need not participate, and an opened canvas may. One foreground chain/player, history bounded as today (16); effect and permission checks still act on the target player, per V4. `in_view` describes an attached view, never proof that a client currently displays it.
+### 20.2 Presentation: replace or hold
 
-1. **Prepare:** on owner resolve and gate, admit a fresh record/restore binding and declared session values, run cancellable opening. A denial, missing capability or failure to prepare leaves prior foreground/history intact. No snapshot of pending input/custody.
-2. **Replace:** claim foreground with a fresh epoch. Snapshot prior binding/session/restorable navigation state unless Back; retire its input authority and end with `replaced`. Fire its close rules **before** settling the old window's inputs, as `GuiOpener.replace` does today. Settle that captured window exactly once even if a close rule opened a third screen: player-held items return or become owed; keyed/stack holder entries stay parked. Check the epoch again before presenting or closing anything; never blindly call `closeInventory`/`closeDialog`. A send failure after teardown fails the open, cleans up only what it owns, and cannot roll back delivered items or actions.
-3. **Present:** successful send installs the frame and triggers `open`; no native return stack used as Materione history. On Back use the old binding/key/session values but a new instance and fresh frame. Other terminal ends drop this chain. Explicitly closing fires the kind's close trigger with `action` once. Removing the host is silent. Validate pending writes/wakes against record identity, current generation and foreground ownership (suspended records do not deliver).
-4. **Hold instead of replace** only for temporary input methods. Keep the parent record/session, invalidate its interaction authority, release GUI inputs, suppress the expected native close, and suspend sends (remember dirtiness without a per-tick retry). No push or lifecycle events on hold. While its hold/epoch is current, an ordinary parent can re-render the **same** instance; a terminal parent instead finishes the resumed dispatch and ends, never rearming the consumed interaction. Another open cancels the hold; quit/expiry never restore it. Entity retirement discards bookkeeping without invoking player methods or user logic. This is not a second durable window or a history entry.
+Each kind declares, internally, how it presents itself. It is a property of the kind, not an option authors set.
 
-**Tests for the shared row:** real GUI plus a test foreground kind in both directions, denied/cancelled open, Back on failed gate, reentrant close and delayed send, failed/parked fallback, an inert predicate candidate under every transition, prompt during a held window, terminal cleanup and stale render after a newer open. Extend `ViewerOwnerThreadTest`'s caller/owner checks to registered kind adapters; don't simply remove its package guard. This row changes GUI behavior only where a second kind participates; existing GUI-only cases, close ordering, custody, SDK goldens and the GUI clock remain regression tests.
+| Presentation | Kinds | Meaning |
+|---|---|---|
+| `screen` | container GUI | Takes the whole screen. One per player. |
+| `overlay` | dialog | Drawn over a screen. One per player. |
+| `none` | HUD and other predicate kinds; a map on a wall | Takes no screen, and is not affected by the rules below. |
+
+| Opening | While in front | Result |
+|---|---|---|
+| a `screen` | a `screen`, with or without an `overlay` on it | The old screen is **replaced** (today's GUI behavior), and any overlay on it ends with `replaced`. |
+| an `overlay` | a `screen` | The screen is **held** under the overlay. |
+| an `overlay` | an `overlay`, over a held screen or not | The old overlay is **replaced** and pushed on the history; a held screen stays held. |
+| anything | nothing | Opens normally. |
+
+The owner chose holding over closing on 2026-11-30 (dialogs.md §16.2): a confirmation dialog over a GUI must not take the items
+out of the GUI's input slots.
+
+**A held view** stays open and attached, with its session values and, for a GUI, the items in its input slots under the GUI's
+existing custody. While it is held:
+
+- the server refuses every click and drag on its window;
+- its automatic renders wait: a change marks it dirty, and it renders once when it returns;
+- it fires no close or open event, and it is not a history entry;
+- the history gets a **return entry** in its place, so `view.back` from the first overlay returns to it.
+
+**A held view returns** when the last overlay over it ends for any reason other than replacement by a screen: a closing button,
+Escape, `view.close`, the deadline, or Back past the return entry. It returns as the same instance and renders once if it is
+dirty. Closing is not Back: closing an overlay ends the overlays and returns to the held view; it does not reopen earlier overlays.
+
+**A held view ends normally** if a rule closes it, the player quits, or the client closes its window. Its close rules fire, its
+inputs settle as for any close, and its return entry is dropped. The server does not end an overlay over it; dialogs.md row R1
+checks what the client does with that overlay.
+
+`in_view` is true for every attached record, held or not. It says that a record is attached, never that the client is showing it.
+
+### 20.3 The open sequence
+
+1. **Prepare.** On the player's thread, resolve the reference and run the gate; admit a fresh record, or restore a binding and its
+   declared session values (Back); run the kind's cancellable opening trigger. A denial, a missing capability or a failure to
+   prepare leaves the current front views and the history untouched. Nothing about pending input or custody is snapshotted.
+2. **Replace or hold** (§20.2), claiming the front with a fresh epoch.
+   - *Replace:* unless this is Back, snapshot the old view's binding, session values and restorable navigation state; retire its
+     input authority; end it with `replaced`. Fire its close rules **before** settling its window's inputs, as `GuiOpener.replace`
+     does today, and settle that window exactly once, even if a close rule opened a third view: items the player put in come back
+     or become owed, and keyed and stack holder entries stay parked.
+   - *Hold:* retire the held view's input authority and suspend its sends; leave its record, session and custody in place.
+   - Check the epoch again before showing or closing anything; never call `closeInventory` or `closeDialog` blindly. A send that
+     fails after this step fails the open and cleans up only what this open owns; items and actions already delivered are not
+     rolled back.
+3. **Present.** A successful send installs the frame and fires the kind's open trigger. The client's own return stack is never
+   used as Materione's history. Back reopens with the old binding, key and session values, as a new instance with a fresh frame.
+   Explicitly closing fires the kind's close trigger once, with `action`; removing the definition is silent. Pending writes and
+   wakes are checked against the record's identity, the current generation and front ownership: a held record delivers nothing.
+4. **Return** (overlays only). When the last overlay ends, the held view gets its input authority back and renders once if dirty.
+
+**Prompts use the same hold.** An input method that does not take the window away (`closesWindow: false`, such as the dialog
+method) holds the front view while the question is asked, and the parked run resumes on the same instance. While its hold is
+current, an ordinary view can be re-rendered as the **same** instance. A view whose reply already ended it (a dialog button with
+`after_action: close` or `wait`) only finishes the resumed run and then ends; its spent reply keys are never re-armed. Opening
+anything else cancels the hold; quitting or expiry never restores it. If the player's entity is retired, the hold's bookkeeping is
+discarded without calling player methods or rule code. Input methods that take the window away (chat, sign, anvil) keep today's
+hide, release and restore protocol.
+
+### 20.4 Tests for the shared row
+
+- The real GUI and a test overlay kind, in both directions: open, replace, hold, return, and Back through a return entry.
+- **A held GUI keeps the items in its input slots; a click or drag on the held window is refused; the GUI returns with its items
+  after the overlay closes, is cancelled or expires.**
+- A denied or cancelled open; Back when the gate now refuses; re-entrant close and delayed send; a fallback that fails or parks.
+- A predicate candidate stays inert through every transition.
+- A prompt while a view is held; cleanup after a button that ended its view; a stale render after a newer open.
+- `ViewerOwnerThreadTest`'s caller and owner checks extended to every registered kind adapter, rather than its package guard
+  simply removed.
+
+This row changes GUI behavior only where a second kind takes part. The existing GUI-only cases, close ordering, custody, SDK
+goldens and the GUI clock stay as regression tests.
