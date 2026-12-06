@@ -31,6 +31,7 @@ side with what Materione has added (and what's QA-tested) per feature.
 ./gradlew :harness:integrationTest  # real headless Paper boot of the shaded jar
 ```
 
+
 Java 21 required (auto-provisioned via toolchain if missing). First integration run
 downloads a pinned, sha256-verified Paper jar (~50 MB).
 
