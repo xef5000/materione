@@ -1,23 +1,24 @@
-package dev.materione.behavior.flow;
+package dev.materione.behavior.expr;
 
 import dev.materione.api.NamespacedId;
 import dev.materione.api.logic.DeclaredArguments;
+import dev.materione.api.logic.KeepsFormatting;
 import dev.materione.api.logic.SafeInCommands;
 import dev.materione.api.logic.variable.VariableDeclaration;
 import dev.materione.api.logic.variable.VariableScope;
 import dev.materione.api.logic.variable.VariableType;
 import dev.materione.api.registry.ParameterType;
-import dev.materione.behavior.expr.ExprNode;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.function.Predicate;
 
 /**
- * Which parts of an inserted expression are text a player controls (logic.md section 46): what the check for a console
- * command's inserted values reports ({@code MTR-0139}).
+ * Which parts of an inserted expression are text a player controls: what the check for a console command's inserted
+ * values reports ({@code MTR-0139}, logic.md section 46), and which values displayed text shows as written (section 47).
  *
  * <p>A player controls a {@code string} argument ({@code args.x}, or {@code view.args.x} of a GUI), an argument the
  * resource does not declare (a named flow's call argument), a view's key ({@code view.key}), a declared {@code string}
@@ -25,13 +26,21 @@ import java.util.function.Function;
  * Facts the server computes ({@code player.name}, {@code item.amount}), numbers, booleans, enumerated choices and online
  * players are not. A value is followed through the expression: only {@code +} can carry text through an operator (it
  * concatenates when either side is text), a function that returns a number or a boolean carries none, and a function
- * marked {@link SafeInCommands} makes its result safe whatever it reads. A run's local variables, which have no
- * declaration, and PlaceholderAPI tokens are not followed.
+ * marked {@link SafeInCommands} makes its result safe in a command, one marked {@link KeepsFormatting} in displayed text,
+ * whatever it reads. A run's local variables, which have no declaration, and PlaceholderAPI tokens are not followed.
  */
-final class PlayerText {
+public final class PlayerText {
+
+    /** What the value is inserted into: each trusts its own kind of function. */
+    public enum Purpose {
+        /** A command that runs with privileges no player has: {@link SafeInCommands} functions are trusted. */
+        COMMAND,
+        /** Displayed text: {@link KeepsFormatting} functions are trusted. */
+        DISPLAY
+    }
 
     /** The root of a dialog's typed inputs (dialogs.md section 5). */
-    static final String INPUT_ROOT = "input";
+    public static final String INPUT_ROOT = "input";
 
     /**
      * What the classifier knows about the resource the step belongs to.
@@ -39,34 +48,50 @@ final class PlayerText {
      * @param arguments the typed arguments the resource declares, name to type ({@link DeclaredArguments})
      * @param variables the declared variables, by id
      */
-    record Sources(Map<String, String> arguments, Function<NamespacedId, Optional<VariableDeclaration>> variables) {}
+    public record Sources(
+            Map<String, String> arguments, Function<NamespacedId, Optional<VariableDeclaration>> variables) {}
 
     private PlayerText() {}
 
     /** The paths in {@code tree} whose value a player controls, each with what it is, in the order written. */
-    static List<String> in(ExprNode tree, Sources sources) {
+    public static List<String> in(ExprNode tree, Sources sources, Purpose purpose) {
         var found = new LinkedHashSet<String>();
-        collect(tree, sources, found);
+        collect(tree, sources, purpose, found);
         return List.copyOf(found);
     }
 
-    private static void collect(ExprNode node, Sources sources, Set<String> found) {
+    /**
+     * Which inserted expressions displayed text shows as written: those whose value a player may control. Every argument
+     * counts, whatever its declared type: a typed value (a number, a choice, a player's name) holds no formatting, so
+     * showing it as written changes nothing.
+     *
+     * @param variables the declared variables, by id
+     */
+    public static Predicate<ExprNode> displayed(Function<NamespacedId, Optional<VariableDeclaration>> variables) {
+        var sources = new Sources(Map.of(), variables);
+        return tree -> !in(tree, sources, Purpose.DISPLAY).isEmpty();
+    }
+
+    private static void collect(ExprNode node, Sources sources, Purpose purpose, Set<String> found) {
         switch (node) {
             case ExprNode.Path path -> describe(path.segments(), sources).ifPresent(found::add);
             // the other binary operators, and both unary ones, give a number or a boolean
             case ExprNode.Binary binary -> {
                 if ("+".equals(binary.operator())) {
-                    collect(binary.left(), sources, found);
-                    collect(binary.right(), sources, found);
+                    collect(binary.left(), sources, purpose, found);
+                    collect(binary.right(), sources, purpose, found);
                 }
             }
             case ExprNode.Ternary ternary -> {
-                collect(ternary.ifTrue(), sources, found);
-                collect(ternary.ifFalse(), sources, found);
+                collect(ternary.ifTrue(), sources, purpose, found);
+                collect(ternary.ifFalse(), sources, purpose, found);
             }
             case ExprNode.Call call -> {
-                if (!(call.function() instanceof SafeInCommands) && !givesNoText(call.function().describe().returns())) {
-                    call.arguments().forEach(argument -> collect(argument, sources, found));
+                boolean trusted = purpose == Purpose.COMMAND
+                        ? call.function() instanceof SafeInCommands
+                        : call.function() instanceof KeepsFormatting;
+                if (!trusted && !givesNoText(call.function().describe().returns())) {
+                    call.arguments().forEach(argument -> collect(argument, sources, purpose, found));
                 }
             }
             case ExprNode.Unary ignored -> { }

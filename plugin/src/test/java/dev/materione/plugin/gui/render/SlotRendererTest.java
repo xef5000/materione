@@ -168,6 +168,31 @@ class SlotRendererTest {
     }
 
     @Test
+    void aValueAPlayerControlsIsMarkedInTheNameAndLoreAndTheItemShowsItAsWritten() {
+        var display = dev.materione.behavior.logic.EngineExpressions.INSTANCE.displaying(
+                dev.materione.behavior.expr.PlayerText.displayed(id -> java.util.Optional.empty()));
+        var layer = new CompiledItemLayer("named", 0, 4, null, barrier("unused"), null, 0,
+                display.template("<gold>Hi ${view.args.who}"),
+                List.of(display.template("from ${view.key}"), display.template("<gray>${player.name}")),
+                ItemComponent.LoreMode.APPEND, display.template("${view.args.count}"), null, true);
+        var root = new java.util.LinkedHashMap<String, Object>();
+        root.put("player", java.util.Map.of("name", "Probe", "level", 1));
+        root.put("view", java.util.Map.of("args", java.util.Map.of("who", "<red>&cX", "count", "3"), "key", "k<b>"));
+        root.put("vars", new java.util.LinkedHashMap<String, Object>());
+
+        var overrides = renderer.overridesOf(new SlotRenderer.Pass(RenderFixtures.GUI,
+                new dev.materione.behavior.logic.MapLogicContext(root), 0), layer);
+
+        // logic.md section 47: the name and the lore carry the marks; the amount is a number and is read as one
+        assertThat(overrides.name()).isEqualTo("<gold>Hi " + dev.materione.api.logic.LiteralText.wrap("<red>&cX"));
+        assertThat(overrides.lore()).containsExactly("from " + dev.materione.api.logic.LiteralText.wrap("k<b>"),
+                "<gray>Probe");
+        assertThat(overrides.amount()).isEqualTo(3);
+        assertThat(net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText()
+                .serialize(dev.materione.platform.text.ItemText.text(overrides.name()))).isEqualTo("Hi <red>&cX");
+    }
+
+    @Test
     void anAmountThatIsNotANumberShowsOneAndIsReported() {
         var layer = new CompiledItemLayer("counted", 0, 4, null, barrier("unused"), null, 0, null, List.of(),
                 ItemComponent.LoreMode.REPLACE, template("oops"), null, true);

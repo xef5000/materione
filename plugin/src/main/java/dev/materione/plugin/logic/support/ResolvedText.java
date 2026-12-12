@@ -22,4 +22,19 @@ public record ResolvedText(String source) implements TemplateText {
         return text.isEmpty() ? CompletableFuture.completedFuture(Optional.empty())
                 : resolve(text.get(), context, reads).thenApply(Optional::of);
     }
+
+    /**
+     * Freezes text rendered for display ({@link TemplateText#renderDisplay}, logic.md section 47): the values a player
+     * controls stay marked to be shown as written, and rendering the frozen text, for display or not, gives that string.
+     */
+    public static CompletionStage<TemplateText> resolveDisplay(TemplateText text, LogicContext context, ReadExecutor reads) {
+        return text.renderDisplayResumable(context, reads).thenApply(ResolvedText::new);
+    }
+
+    /** {@link #resolveDisplay(TemplateText, LogicContext, ReadExecutor)} for an optional parameter. */
+    public static CompletionStage<Optional<TemplateText>> resolveDisplay(
+            Optional<TemplateText> text, LogicContext context, ReadExecutor reads) {
+        return text.isEmpty() ? CompletableFuture.completedFuture(Optional.empty())
+                : resolveDisplay(text.get(), context, reads).thenApply(Optional::of);
+    }
 }

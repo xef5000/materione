@@ -20,9 +20,16 @@ final class RecordingExpressions implements ExpressionCompiler {
     private final List<String> templates = new ArrayList<>();
     private final List<String> expressions = new ArrayList<>();
 
-    /** @param functions the registry calls bind against, the same one the rule's own expressions use */
-    RecordingExpressions(FunctionResolver functions) {
-        this.engine = EngineExpressions.with(functions);
+    /**
+     * @param functions the registry calls bind against, the same one the rule's own expressions use
+     * @param variables the declared variables, which tell a template which values displayed text shows as written
+     *     (logic.md section 47)
+     */
+    RecordingExpressions(FunctionResolver functions,
+            java.util.function.Function<dev.materione.api.NamespacedId,
+                    java.util.Optional<dev.materione.api.logic.variable.VariableDeclaration>> variables) {
+        this.engine = EngineExpressions.with(functions)
+                .displaying(dev.materione.behavior.expr.PlayerText.displayed(variables));
     }
 
     @Override

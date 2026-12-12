@@ -372,11 +372,11 @@ class BuiltinFunctionsTest {
     }
 
     @Test
-    void theBuiltInSetIsTheTwentyTheDesignNamesPlusTheThreeClockFunctionsAndWord() {
+    void theBuiltInSetIsTheTwentyTheDesignNamesPlusTheThreeClockFunctionsWordAndFormatted() {
         assertThat(BuiltinLogic.functions().stream().map(ExpressionFunction::id).collect(Collectors.toSet()))
                 .containsExactlyInAnyOrder(
                         "contains", "equals_ignore_case", "starts_with", "ends_with", "matches", "length",
-                        "lower", "upper", "trim", "word", "is_number", "is_player", "number", "round", "floor", "ceil",
+                        "lower", "upper", "trim", "word", "formatted", "is_number", "is_player", "number", "round", "floor", "ceil",
                         "min", "max", "abs", "random", "format_number",
                         "now", "today", "format_duration");
     }

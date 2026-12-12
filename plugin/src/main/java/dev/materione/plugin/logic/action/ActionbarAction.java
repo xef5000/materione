@@ -57,7 +57,7 @@ public final class ActionbarAction implements ActionType<ActionbarAction.Params>
         if (player == null) {
             return ActionOutcome.failed("event has no player");
         }
-        player.sendActionBar(MaterioneText.parse(params.text().render(context)));
+        player.sendActionBar(MaterioneText.parse(params.text().renderDisplay(context)));
         return ActionOutcome.OK;
     }
 
@@ -66,7 +66,7 @@ public final class ActionbarAction implements ActionType<ActionbarAction.Params>
         if (Subjects.player(context).isEmpty()) {
             return CompletableFuture.completedFuture(ActionOutcome.failed("event has no player"));
         }
-        return ResolvedText.resolve(params.text(), context, reads)
+        return ResolvedText.resolveDisplay(params.text(), context, reads)
                 .thenCompose(text -> reads.on(threading(), () -> execute(new Params(text), context)));
     }
 }

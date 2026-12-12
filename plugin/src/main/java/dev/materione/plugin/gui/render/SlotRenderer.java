@@ -256,10 +256,14 @@ public final class SlotRenderer {
         };
     }
 
-    /** One template rendered; a template that fails renders empty and is reported, so the layer still shows. */
+    /**
+     * One template rendered; a template that fails renders empty and is reported, so the layer still shows. The name and
+     * the lore are displayed text: a value a player controls is marked to be shown as written (logic.md section 47).
+     */
     private String render(Pass pass, CompiledItemLayer layer, TemplateText template, String field) {
         try {
-            return template.render(pass.context());
+            boolean displayed = field.equals("name") || field.equals("lore");
+            return displayed ? template.renderDisplay(pass.context()) : template.render(pass.context());
         } catch (RuntimeException failed) {
             report(pass, DiagnosticCodes.GUI_DYNAMIC_LAYER_FAILED, layer,
                     field + " could not be rendered: " + messageOf(failed));

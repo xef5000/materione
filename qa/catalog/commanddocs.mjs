@@ -37,6 +37,24 @@ export default [
   }),
 
   test({
+    id: 'commanddocs.echo-shows-typed-text-as-written',
+    title: 'commands:echo (#511, logic.md section 47) sends a typed string back inside the gold formatting of the author: Probe types /echo "<red>x &cy :heart:" and the chat shows "MATERIONE-ECHO <red>x &cy :heart:" with the tag, the & code and the emoji shown as written',
+    mode: 'auto',
+    covers: [...COVERS, 'platform/src/main/java/dev/materione/platform/text/MaterioneText.java',
+      'api/src/main/java/dev/materione/api/logic/LiteralText.java',
+      'behavior/src/main/java/dev/materione/behavior/expr/PlayerText.java',
+      'behavior/src/main/java/dev/materione/behavior/logic/EngineExpressions.java'],
+    dependsOn: ['commands.give-basic'],
+    timeoutMs: 120_000,
+    steps: async (ctx) => {
+      await ctx.reset();
+      await typedChat(ctx, 'echo "<red>x &cy :heart:"', undefined, { waitForTree: true });
+      await ctx.waitForServerLog(/MATERIONE-COMMAND alias=echo command=commands:echo outcome=ran/, { timeoutMs: 20_000 });
+      await ctx.waitForChat(/MATERIONE-ECHO <red>x &cy :heart:/);
+    },
+  }),
+
+  test({
     id: 'commanddocs.pay-sends-to-a-player',
     title: 'commands:pay (T21) takes a typed player and a typed number: /pay Probe 5 prints "MATERIONE-COMMANDS-PAY Probe to Probe amount 5 doubled 10 label pay name pay" (the number is a number, args.to is the player) and the player named by the argument reads "Probe sent you 5" in chat',
     mode: 'auto',
