@@ -143,6 +143,7 @@ final class ActionCompiler {
         recorder.check(unit, path);
         unit.checkRequiredRoots(reader.requiredRoots(), path);
         unit.checkRequiredKeyRoots(reader.requiredKeyRoots(), path);
+        unit.checkPrivilegedTexts(reader.privilegedTexts(), path);
         return step;
     }
 

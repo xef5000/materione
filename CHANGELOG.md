@@ -9,6 +9,14 @@ releases may change file formats, settings and the public API.
 
 ### Added
 
+- **A console command that inserts text a player controls loads with a warning, and `word()` inserts one safe word (#508,
+  logic.md section 46).** A `run_command` sent as the console or as `op` runs with every permission, so a `string` command
+  argument, a view's arguments or key, a `string` variable or a dialog input inserted into it puts part of the command in a
+  player's hands (`@a` in `kick ${args.name}`). Such a step now loads with `MTR-0139`, naming each value, and still runs.
+  `trusted_text: true` on the step says the author checked it and silences the warning; `word(text)` returns the text when it
+  is one word (letters, digits, `_ . : -`) and otherwise fails the step before the command is sent. Arguments declared `int`,
+  `number`, `boolean`, `choice` or `player`, and facts the server computes, are not player text. Fourteen harness and QA
+  markers in the fixture packs were marked `trusted_text`. Text a player controls inside displayed text is #511.
 - **Views over keyed state, and views opened for another player (#335 rows V4 and V5, #502, #503; docs/architecture/views.md
   section 19).** `view.open` takes `key:` (a template) and `target:`; `view.close` takes `target:`. A view opened with a key reads
   and writes every keyed variable under that key, in its renders, its rules and its open requirement, so two players who open one

@@ -5501,3 +5501,58 @@ The primitive passes U1–U5: names capability, works for player/keyed addresses
 in ordinary flow content, is generated into the editor/SDK by self-description, and has
 model, codec, property, Paper kill-gate and QA coverage. The complete safety fact,
 state table and alternatives are `gui-input-durability.md` §15.
+
+---
+
+## 46. Decisions taken in #508 (player text in console commands)
+
+A console or `op` command runs with every permission. When it inserts text a player controls, the player controls part of
+the command: an argument `@a` inserted into `kick ${args.name}` kicks everyone, and a value with spaces adds arguments the
+author never wrote. The owner decided in the review of the dialog design (dialogs.md §16.2, 2026-11-30): **warn, do not
+refuse, and give the author an explicit switch**.
+
+1. **`MTR-0139` is a load warning at the step, and the step still runs.** A `run_command` with `as: console` (the default)
+   or `as: op` declares its `command` template privileged (`ParamReader.privilegedText`); the compiler names every inserted
+   value a player controls in one warning: `the console command inserts text a player controls: args.reason (a string
+   argument); it runs with permissions the player does not have`. `as: player` declares nothing: the command runs with the
+   player's own permissions.
+2. **What a player controls**, decided at load by `PlayerText`:
+
+   | Inserted value | Player text? | Why |
+   |---|---|---|
+   | `args.x` or a GUI's `view.args.x` declared `string` | yes | `string` is Brigadier's quotable `string()`: a player can pass `"@a"` or `"two words"` |
+   | `args.x` or `view.args.x` with no declared type | yes | a named flow's call argument, or a GUI opened with arguments it does not declare: whatever the caller passed |
+   | `view.key` | yes | the opener chose it, perhaps from a command argument |
+   | a declared `string` variable (`vars.<scope>.<pack>.<key>`) | yes | its value may have come from anywhere, a prompt's answer among others |
+   | `input.x` (dialog inputs, #6) | yes | typed by the player |
+   | an argument declared `int`, `number`, `boolean`, `choice` or `player` | no | checked against its type before a run sees it (a choice against its list, a player against the players the server knows) |
+   | `player.*`, `server.*`, `item.*`, a number or boolean variable, a literal | no | computed by the server |
+
+   The declared types come from the resource itself (`DeclaredArguments`): a command document's `args:`, a GUI's `open.args`.
+   Every compile path passes them: the runtime (`CommandDocuments`, `GuiRuleSet`, `OpenPlan`'s deny steps), the editor's
+   Logic tab and the transaction dry run (`LogicDraft.arguments`).
+3. **A value is followed through the expression.** Only `+` carries text through an operator (it concatenates when either
+   side is text); every other operator gives a number or a boolean. A ternary is player text when either branch is. A
+   function that returns a number, a boolean or an enumerated value carries none (`length(args.reason)`); one that returns
+   text carries its arguments' (`upper(args.reason)`).
+4. **The switch is `trusted_text: true` on the step.** It says the author checked what the command does with any text; the
+   step then declares nothing and loads cleanly. It is per step, visible in the file and in the editor, and generated into
+   the SDK (`runCommand({ command, trusted_text: true })`) with no hand-written code.
+5. **`word(text)` inserts one safe word.** It returns the text when it is 1 to 128 ASCII letters, digits and `_ . : -`,
+   starting with a letter, a digit or `_` (a player name, a number, a namespaced id, a key), and fails otherwise. A failure
+   fails the step before the command is sent, so a command never runs with the text left out. It carries the API marker
+   `SafeInCommands`, which the check trusts whatever the function reads, and which an addon's function may carry too. It is
+   the one built-in function that fails on a bad value instead of answering with data; that is its purpose.
+6. **Not followed:** a run's local variables (`vars.x` with no scope), which have no declaration, and PlaceholderAPI tokens,
+   whose values Materione cannot classify. Both are recorded here as known gaps.
+7. **Displayed text is #511.** The MiniMessage tag set is closed (plugin.md §6.1): player text cannot carry a click, a hover
+   or a lookup into displayed text. Formatting (colors, `&` codes, glyphs, emoji) is still parsed in it; making such values
+   literal needs templates that render to parts, so it is its own issue.
+8. **The shipped content was audited** by loading every fixture pack through a full boot. Fourteen steps warned, all
+   harness and QA `say` markers that print a passed value on purpose (`economy`, `guilogic`, `itemvars`, `keyedvars`,
+   `targets`); they are marked `trusted_text: true`. The samples and the showcase load clean, and the built-in pack has no
+   console command that inserts a value at all.
+
+Tests: `PlayerTextInCommandsTest` (a command document, a GUI and a named flow through the real compiler: what warns, what
+does not, that the command still loads, `trusted_text`, the op sender), `BuiltinFunctionsTest` (`word`),
+`BuiltinActionsTest` (a refused `word` sends nothing), `DiagnosticCodesTest`.

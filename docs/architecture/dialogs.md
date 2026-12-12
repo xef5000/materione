@@ -367,15 +367,17 @@ record keeps one frame, plus at most one being built.
 **Inserted text stays text.** A value from `input.*`, `entry.*`, `args` or a variable is inserted into displayed text as
 literal text. It is never parsed as MiniMessage, legacy colors, emoji or a PlaceholderAPI placeholder, while the author's own
 formatting around it is parsed as usual. This applies to every value whatever its origin, so data cannot gain formatting by
-passing through a variable.
+passing through a variable. #511 builds this for every host, and decides there whether a value the server itself writes (a
+rank prefix in a variable) may keep its formatting.
 
 **Inserted text in console commands** is a separate, engine-wide question. A console or `op` command runs with every permission,
 so a player who controls part of it controls part of the command: a form answer `@a` inserted into `kick ${input.name}` kicks
 everyone. The same holds today for a `string` command argument or a prompt answer. The owner decided on 2026-11-30 (§16.2) that
 such a step **loads with a warning (`MTR-0139`) and still runs**, and that the author can mark it as reviewed with an explicit
-switch. That rule covers every host, so it is designed and built in **#508**, not here; dialogs do not wait for it. Until then,
-`as: player` keeps the player's own permissions, and an effect that needs privilege is better written as a typed action or a
-named flow than as a console template.
+switch. That rule covers every host, so it was built by **#508** (logic.md §46): `trusted_text: true` on the step is the
+switch, `word(...)` inserts one safe word, and a dialog's `input.*` already counts as player text. `as: player` keeps the
+player's own permissions, and an effect that needs privilege is better written as a typed action or a named flow than as a
+console template.
 
 ## 7. Opening, changing and leaving a dialog
 
@@ -549,7 +551,7 @@ The codes are reserved in `scripts/checks/mtr-reserved.json` and are emitted fro
 | `MTR-0136` | warning | A reply was refused: rate, key, identity, deadline, shape or field constraint. Aggregated at most once per player per minute, naming the reason and the declared key only. Nothing happens. |
 | `MTR-0137` | info | The dialog's effective definition changed while it was shown; the old frame was retired and the player asked to reopen. Once per affected instance. |
 | `MTR-0138` | warning | `rerender: on_change` on a dialog with an editable input: a re-send resets what the player entered (views.md's `MTR-V03`). Turn it off, or accept the loss. |
-| `MTR-0139` | warning | A console or `op` command inserts text a player controls. The step still runs; mark it as reviewed to silence the warning. Owned by #508, for every host. |
+| `MTR-0139` | warning | A console or `op` command inserts text a player controls. The step still runs; `trusted_text: true` on it silences the warning, and `word(...)` inserts one safe word. Built by #508 for every host (logic.md §46); a dialog input (`input.*`) is player text. |
 
 Existing codes keep their meanings: `MTR-0060` for an unavailable expression root, `MTR-0063` for an undeclared session
 variable, `MTR-0105` for a missing static reference, `MTR-0131` for a key bound to a dialog that reads no keyed variable. Unknown
